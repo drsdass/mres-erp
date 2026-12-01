@@ -6984,6 +6984,7 @@ if(typeof noSend==='function'){const _noSendOa=noSend;noSend=async function(o){c
 /* help.js: the Help button. Ask "how do I…?" / "where do I find…?" and get an answer from the ERP guide (Claude, through the erp-help function),
    or suggest a change. Owners see every suggestion and every question asked, so the ERP keeps getting better. */
 const HELP_GUIDE=[
+['Reconcile invoices with QuickBooks (owners)','quickbooks invoices reconcile compare match pdf freight discount paid deposit','**Accounting (books) → Check invoices against the bank → Upload QuickBooks invoices.** In QuickBooks go to **Sales → Invoices**, tick all the year’s invoices and **Save as PDF**, then upload it. The ERP compares every invoice (amount with freight, tariffs and discounts, invoice and due dates, PO) and, for invoices QuickBooks shows paid, finds the bank deposit that paid them. Untick anything you don’t want, then **Apply**. Rows that say no deposit was found need the deposit applied from **Bank lines → Apply to invoices**.'],
 ['Tax estimate (owners)','tax taxes k-1 estimate cpa 1065 568 llc fee distribution capital contribution depreciation s-corp what if 1099 calendar','Owners only: **Records → Tax**. It estimates this year’s tax from the live books on the cash method (money actually collected), and updates whenever invoices, payments or bank lines change. It shows profit by month, unpaid invoices (anything not collected by Dec 31 counts next year), capital and distributions per member, an estimated K-1 and tax per member, the CA $800 tax and LLC fee, sales tax split, fixed assets, **Planned purchases and sponsorships** (add a sponsorship, truck, equipment, donation or bonus before you spend: it shows the tax saved and real cost, and every number on the page adjusts; click Bought once it is paid and booked), quick what-if sliders, an S-corp comparison and the tax calendar. **Tax settings** (button at the top) holds every rate and threshold. **Export for CPA** gives a PDF or CSV. Book capital contributions and distributions to the member’s Capital or Distributions account (not income or expense), duties and tariffs to Customs duties and tariffs, and trucks or equipment to Vehicles or Equipment. Estimates only, not tax advice: confirm with the CPA.'],
 ['Getting around','menu navigation sidebar search new','The left menu has four groups. **Work**: My work, Inbox, Orders, Sent, Shipments. **Buying**: RFQs (Sourcing), Quotes, Purchase orders. **Records**: Customers, Sales orders, Stock (items), Invoices & money (owners), Accounting (books) (owners), Tax (owners), Look up. **More** (click to open): Prospects, Pick, ship and receive, Builds, PO tracker, Charts, Dashboard, QuickBooks (owners). **Customize menu** at the bottom changes what shows. The **search box** at the top finds an SO #, PO #, part or customer (Ctrl K). **+ New** (or press N anywhere) starts anything: part request, RFQ to suppliers, supplier quote, customer quote, sales order, purchase order, customer, supplier, prospect, email. The **?** button explains the words we use (customer PO vs vendor PO, RFQ, invoice vs bill) and turns the hint boxes on or off. **Compose** writes a new email. **Vendor sites** opens our saved vendor logins/sites. The bell shows notifications. **Clock in / Clock out** is the time clock.'],
 ['My work','my work today tasks your move','**My work** lists everything waiting on you, most urgent first. Orders that need you show a red **Your move** tag. Start your day there.'],
@@ -7974,6 +7975,93 @@ const _vTcC2=VIEWS.timeclock;VIEWS.timeclock=function(){let h=_vTcC2.apply(this,
  const k=h.indexOf('<section class="panel">');h=k>=0?h.slice(0,k)+review+modes+h.slice(k):h+review+modes}catch(e){console.warn('tc2',e)}return h};
 A['tc2-ok']=d=>{const e=TC().find(x=>x.id===d.id);if(!e)return;e.ok=`${USER.name} ${TODAY}`;log(`${USER.name} approved ${e.who}’s time on ${fd(tcDay(e.in))}`);save();rerender()};
 document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.tc2cfg;if(!k)return;const c=tcCfg();c[k]=k==='skip'?e.target.value.split(',').map(x=>x.trim()).filter(Boolean):+e.target.value;save();toast('Saved')});
+
+</script>
+<script>/* qbsync.js */
+/* qbsync.js: reconcile the ERP's invoices with QuickBooks.
+   Upload the QuickBooks invoices PDF (Sales → Invoices → select all → Print/Save as PDF). For every invoice it
+   compares amount (with freight, tariffs, discounts), dates, terms and PO, and whether QuickBooks shows it paid.
+   Paid-in-QuickBooks invoices are matched to the real bank deposit (one invoice or several paid together), so the
+   payment lands on the day the money arrived. Nothing changes until you tick and apply. */
+const qbR=n=>Math.round((+n||0)*100)/100;const qbNum=s=>+String(s||'').replace(/[−–]/g,'-').replace(/[$,\s]/g,'')||0;
+const qbISO=s=>{const m=String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`:null};
+/* PDF → lines of text per page, keeping columns apart */
+async function qbPdfPages(file){const L=await stLoadPDF();const pdf=await L.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const pages=[];
+ for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n);const tc=await pg.getTextContent();const it=tc.items.filter(i=>String(i.str||'').trim()).map(i=>({s:String(i.str),x:i.transform[4],y:i.transform[5],w:i.width||0}));
+  const rows=[];it.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{let r=rows.find(r=>Math.abs(r.y-i.y)<2.5);if(!r){r={y:i.y,segs:[]};rows.push(r)}r.segs.push(i)});
+  rows.forEach(r=>{r.segs.sort((a,b)=>a.x-b.x);let t='',end=null;r.segs.forEach(sg=>{if(end!=null)t+=sg.x-end>6?'   ':(sg.x-end>0.8?' ':'');t+=sg.s;end=sg.x+sg.w});r.t=t.replace(/\s+$/,'')});pages.push(rows)}return pages}
+function qbParseInvoice(rows){const T=rows.map(r=>r.t);const all=T.join('\n');const g=re=>{const m=all.match(re);return m?m[1].trim():''};
+ const no=g(/Invoice no\.:\s*(\S+)/);if(!no)return null;
+ const inv={no,date:qbISO(g(/Invoice date:\s*([\d\/]+)/)),due:qbISO(g(/Due date:\s*([\d\/]+)/)),terms:g(/Terms:\s*(.+?)(?:\s{3,}|\n|$)/),cpo:g(/(?:CPO|P\.O\.(?: number)?):\s*(\S+)/),via:g(/Ship via:\s*(.+?)(?:\s{3,}|\n|$)/),shipDate:qbISO(g(/Ship date:\s*([\d\/]+)/)),lines:[]};
+ const bi=rows.findIndex(r=>/Bill to/.test(r.t));if(bi>=0){const st=rows[bi].segs.find(s=>/Ship to/.test(s.s));const mid=st?st.x-10:300;const left=[],right=[];
+  for(let k=bi+1;k<Math.min(rows.length,bi+8);k++){if(/Shipping info|Invoice details/.test(rows[k].t))break;const L=rows[k].segs.filter(s=>s.x<mid).map(s=>s.s).join(' ').trim(),R=rows[k].segs.filter(s=>s.x>=mid).map(s=>s.s).join(' ').trim();if(L)left.push(L);if(R)right.push(R)}
+  const isAddr=s=>/^(\d|PO BOX|P\.O\.)/i.test(s);const prev=bi>0?rows[bi-1].segs.filter(s=>s.x<mid).map(s=>s.s).join(' ').trim():'';const prevOk=prev&&!/massrenewable|Mesa, AZ|Alma School|Mass Renewable Energy Solutions$/i.test(prev);inv.billTo=(prevOk&&!isAddr(prev)?prev:'')||left.find(s=>!isAddr(s)&&!/^(USA|United States|States)$/i.test(s))||'';inv.billAddr=left.filter(s=>s!==inv.billTo).join(', ');inv.shipTo=right.join(', ')}
+ T.forEach(t=>{const m=t.match(/^\s*(\d+)\.\s+(\S+)\s+(.*?)\s*(?:\s(\d[\d,\.]*))?\s+([−–-]?\$[\d,]+\.\d\d)\s+([−–-]?\$[\d,]+\.\d\d)\s*$/);if(m){const amt=qbNum(m[6]);inv.lines.push({sku:m[2],desc:m[3].trim(),qty:m[4]?qbNum(m[4]):1,rate:qbNum(m[5]),amount:amt})}});
+ const num=re=>{const m=all.match(re);return m?qbNum(m[1]):null};inv.total=num(/(?:^|\s)Total\s+([−–-]?\$[\d,]+\.\d\d)/m);inv.payment=Math.abs(num(/Payment\s+([−–-]?\$[\d,]+\.\d\d)/)||0);const bd=num(/Balance due\s+([−–-]?\$[\d,]+\.\d\d)/);inv.balance=bd==null?(inv.payment?qbR(inv.total-inv.payment):inv.total):bd;
+ const ni=T.findIndex(t=>/Note to customer/.test(t));if(ni>=0)inv.note=T.slice(ni+1,ni+4).map(t=>t.split(/\s{3,}/)[0]).join(' ').replace(/Paid in Full.*/,'').trim();
+ const kind=l=>/^FREIGHT|SHIPPING/i.test(l.sku)?'freight':/TARIFF|DUTY|DUTIES/i.test(l.sku)?'tariff':/DISCOUNT/i.test(l.sku)||l.amount<0?'discount':'item';
+ inv.lines.forEach(l=>l.kind=kind(l));inv.sub=qbR(inv.lines.filter(l=>l.kind==='item').reduce((a,l)=>a+l.amount,0));inv.freight=qbR(inv.lines.filter(l=>l.kind==='freight').reduce((a,l)=>a+l.amount,0));
+ inv.tariffs=qbR(inv.lines.filter(l=>l.kind==='tariff').reduce((a,l)=>a+l.amount,0));inv.discount=qbR(-inv.lines.filter(l=>l.kind==='discount').reduce((a,l)=>a+l.amount,0));
+ if(inv.total==null)inv.total=qbR(inv.sub+inv.freight+inv.tariffs-inv.discount);return inv}
+async function qbParsePdf(file){const pages=await qbPdfPages(file);const out=[];let cur=null;pages.forEach(rows=>{const t=rows.map(r=>r.t).join('\n');if(/Invoice no\.:/.test(t)){cur=rows.slice();out.push(cur)}else if(cur)cur.push(...rows)});return out.map(qbParseInvoice).filter(Boolean)}
+/* ---------- the plan ---------- */
+function qbAcctFor(q){const n=String(q.billTo||'').toLowerCase();const A_=(S.accounts||[]).filter(a=>a.name);let a=A_.find(a=>a.name.toLowerCase()===n)||A_.find(a=>n&&(n.includes(a.name.toLowerCase())||a.name.toLowerCase().includes(n.split(/\s+/).slice(0,2).join(' '))));return a&&a.id}
+function qbDeposits(acct){const a=byId(S.accounts||[],acct)||{};const w=String(a.name||'').toLowerCase().split(/\s+/).find(x=>x.length>3)||'@@';return (S.gl.bank||[]).filter(b=>b.amt>0&&b.status==='Unmatched'&&(!S.gl.start||b.date>=S.gl.start)&&((()=>{try{const c=stCust(b.desc);return c&&c.id===acct}catch(e){return false}})()||String(b.desc).toLowerCase().includes(w)))}
+function qbPlan(Q){const P=[];const seen=new Set();
+ Q.forEach(q=>{seen.add(q.no);const i=byId(S.invoices,q.no);if(!i){P.push({q,kind:'missing',acct:qbAcctFor(q)});return}
+  const ch=[];const near=(a,b)=>Math.abs((+a||0)-(+b||0))<0.005;
+  if(!near(i.amount,q.total))ch.push({f:'amount',from:$m(i.amount),to:$m(q.total),why:[q.freight?`freight ${$m(q.freight)}`:'',q.tariffs?`tariffs ${$m(q.tariffs)}`:'',q.discount?`discount ${$m(q.discount)}`:''].filter(Boolean).join(', ')});
+  if(q.date&&i.issued!==q.date)ch.push({f:'date',from:fd(i.issued),to:fd(q.date)});if(q.due&&i.due!==q.due)ch.push({f:'due',from:i.due?fd(i.due):'–',to:fd(q.due)});
+  const wo=(i.pays||[]).map((p,k)=>({p,k})).filter(({p})=>p.method==='Credit'&&/wire fee/i.test(p.note||''));const woAmt=wo.reduce((a,x)=>a+(+x.p.amt||0),0);
+  const paidERP=qbR(i.amount-bkBal(i)-woAmt);const qbPaid=q.balance<0.005;const after=qbR(q.total-paidERP);
+  const R={q,i,kind:'invoice',ch,wo,after,qbPaid,note:[]};if(wo.length&&q.discount)R.note.push(`QuickBooks shows a ${$m(q.discount)} discount, so the ${$m(woAmt)} wire-fee write-off is removed`);
+  const nm=byId(S.accounts||[],i.acct);if(q.billTo&&nm&&!String(q.billTo).toLowerCase().includes(String(nm.name).toLowerCase().split(/\s+/)[0]))R.note.push(`QuickBooks bills “${q.billTo}”; the ERP has ${nm.name}`);
+  if(!qbPaid&&after<0.005)R.note.push(`QuickBooks still shows ${$m(q.balance)} open, the ERP shows it paid`);P.push(R)});
+ /* paid in QuickBooks, still open in the ERP: find the deposits */
+ const need={};P.filter(r=>r.kind==='invoice'&&r.qbPaid&&r.after>0.005).forEach(r=>(need[r.i.acct]=need[r.i.acct]||[]).push(r));
+ Object.entries(need).forEach(([acct,rs])=>{let deps=qbDeposits(acct).slice().sort((a,b)=>a.date<b.date?-1:1);const open=rs.slice();
+  const take=(dep,set)=>{set.forEach(r=>{r.dep=dep;r.depWith=set.map(x=>x.q.no);open.splice(open.indexOf(r),1)});deps=deps.filter(d=>d!==dep)};
+  deps.slice().forEach(dep=>{const one=open.filter(r=>Math.abs(r.after-dep.amt)<0.01).sort((a,b)=>Math.abs(dd(a.q.date)-dd(dep.date))-Math.abs(dd(b.q.date)-dd(dep.date)))[0];if(one&&dep.date>=one.q.date)take(dep,[one])});
+  deps.slice().forEach(dep=>{const c=open.filter(r=>r.q.date<=dep.date);let best=null;const n=c.length;for(let m=1;m<(1<<Math.min(n,12));m++){const s=c.filter((_,k)=>m&(1<<k));if(s.length<2||s.length>5)continue;if(Math.abs(s.reduce((a,r)=>a+r.after,0)-dep.amt)<0.01){best=s;break}}if(best)take(dep,best)});
+  open.forEach(r=>r.noDep=true)});
+ return P}
+/* ---------- apply ---------- */
+function qbApply(P,pick){let n=0;const used=new Set();
+ P.forEach((r,k)=>{if(!pick.has(k)||r.kind!=='invoice')return;const i=r.i,q=r.q;
+  if(!i.qbPrev)i.qbPrev={amount:i.amount,issued:i.issued,due:i.due||null,terms:i.terms||null,paid:i.paid||0,pays:JSON.parse(JSON.stringify(i.pays||[]))};
+  if(r.wo.length){i.pays=(i.pays||[]).filter((p,j)=>!r.wo.some(w=>w.k===j));i.paid=qbR((i.pays||[]).reduce((a,p)=>a+(+p.amt||0),0))}
+  i.amount=q.total;i.qb={sub:q.sub,freight:q.freight,tariffs:q.tariffs,discount:q.discount,lines:q.lines,billTo:q.billTo,shipTo:q.shipTo,cpo:q.cpo,note:q.note,at:TODAY};
+  if(q.date)i.issued=q.date;if(q.due)i.due=q.due;if(q.terms)i.terms=q.terms;if(q.cpo&&!i.cpo)i.cpo=q.cpo;if(!i.lines&&q.discount)i.discount=q.discount;n++;
+  if(r.dep&&!used.has(r.dep.id)){used.add(r.dep.id);const grp=P.filter((x,j)=>pick.has(j)&&x.dep===r.dep);const multi=grp.length>1;const rid=multi?'R'+Date.now().toString(36)+k:null;
+   grp.forEach(x=>{(x.i.pays=x.i.pays||[]).push({date:r.dep.date,amt:x.after,method:'Bank',ref:'Matched from QuickBooks reconcile',...(rid?{rid}:{})});x.i.paid=qbR((+x.i.paid||0)+x.after)});
+   r._match={bl:r.dep.id,rid,inv:grp.map(x=>x.i.id)}}});
+ /* tie each deposit to its payment in the books */
+ const cl=cashLines();P.forEach((r,k)=>{if(!pick.has(k)||!r._match)return;const m=r._match;let key=null;
+  if(m.rid)key=(cl.find(c=>c.e.id==='RCPT:'+m.rid)||{}).key;else{const i=byId(S.invoices,m.inv[0]);const kk=(i.pays||[]).length-1;key=(cl.find(c=>c.e.id===`PAY:${i.id}:${kk}`)||{}).key}
+  const bl=(S.gl.bank||[]).find(b=>b.id===m.bl);if(key&&bl){const c=cl.find(x=>x.key===key);bl.status='Matched';bl.match=key;bl.note=c?`${c.ref}, ${fds(c.date)}`:'';S.gl.cleared[key]=true}});
+ P.forEach((r,k)=>{if(pick.has(k)&&r.kind==='invoice'&&(r.ch.length||r.dep||r.wo.length))log(`Invoice ${r.q.no} matched to QuickBooks: ${[...r.ch.map(c=>c.f+' '+c.from+' → '+c.to),r.dep?'payment from bank deposit '+fd(r.dep.date):'',r.wo.length?'wire-fee write-off removed':''].filter(Boolean).join('; ')}`)});
+ log(`Reconciled ${n} invoice${n===1?'':'s'} with QuickBooks`);save();return n}
+/* revenue for a reconciled old invoice: product sales, freight and discount in their own accounts */
+const _ledgerQb=ledger;ledger=function(){const R=_ledgerQb.apply(this,arguments);try{(R.E||[]).forEach(e=>{if(!/^INV:/.test(e.id))return;const i=byId(S.invoices,e.id.slice(4));if(!i||!i.qb||i.lines||i.tax)return;
+ const q=i.qb;if(q.discount)bkEnsureAcct('4900','Sales discounts','Income');e.lines=[{acct:'1100',dr:qbR(i.amount),cr:0},{acct:'4000',dr:0,cr:qbR(i.amount-q.freight+q.discount)},...(q.freight?[{acct:'4100',dr:0,cr:qbR(q.freight),memo:'Freight'}]:[]),...(q.discount?[{acct:'4900',dr:qbR(q.discount),cr:0,memo:'Discount'}]:[])]})}catch(err){console.warn('qb ledger',err)}return R};
+/* ---------- screens ---------- */
+let qbLast=null;
+A['qbr-open']=()=>modal('Reconcile invoices with QuickBooks',`<p style="margin-top:0">In QuickBooks: <b>Sales → Invoices</b>, tick all the invoices for the year, then <b>Print or send → Save as PDF</b> (one invoice per page). Upload that PDF here.</p>
+ <label class="upload" style="display:block;border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer">${ic('upload',18)} Choose the QuickBooks invoices PDF<input type="file" accept="application/pdf" id="qbr-file" hidden></label><div id="qbr-st" class="sm muted" style="margin-top:8px"></div>`,{label:null});
+document.addEventListener('change',async e=>{if(e.target.id!=='qbr-file')return;const f=e.target.files[0];if(!f)return;const st=$('#qbr-st');st.textContent='Reading the PDF…';
+ try{const Q=await qbParsePdf(f);if(!Q.length){st.textContent='No QuickBooks invoices found in that PDF.';return}qbLast={Q,P:qbPlan(Q)};closeModal();qbPreview()}catch(err){st.textContent='Couldn’t read it: '+err.message}});
+function qbPreview(){const {Q,P}=qbLast;const rows=P.map((r,k)=>{if(r.kind==='missing')return `<tr><td></td><td><b>${esc(r.q.no)}</b></td><td>${esc(r.q.billTo)}</td><td colspan="2"><span class="chip warn">not in the ERP</span> ${fd(r.q.date)} · ${$m(r.q.total)}. Add it under Invoices &amp; money if it’s real.</td></tr>`;
+  const acts=[...r.ch.map(c=>`${c.f==='amount'?'Amount':c.f==='date'?'Invoice date':'Due date'}: ${esc(c.from)} → <b>${esc(c.to)}</b>${c.why?` <span class="muted">(${esc(c.why)})</span>`:''}`),
+   ...(r.dep?[`<span style="color:var(--ok,#16a34a)">Paid: matches the bank deposit of ${$m(r.dep.amt)} on <b>${fd(r.dep.date)}</b>${r.depWith.length>1?` (together with ${r.depWith.filter(x=>x!==r.q.no).join(', ')})`:''}</span>`]:[]),
+   ...(r.noDep?[`<span style="color:var(--warn,#d97706)">Paid in QuickBooks, but no matching deposit is waiting in Bank lines. Find it there and use Apply to invoices.</span>`]:[]),...r.note.map(n=>`<span class="muted">${esc(n)}</span>`)];
+  const todo=r.ch.length||r.dep||r.wo.length;return `<tr${todo?'':' style="opacity:.55"'}><td>${todo?`<input type="checkbox" data-qbr="${k}" checked>`:''}</td><td><b>${esc(r.q.no)}</b></td><td class="sm">${esc(aname(r.i.acct))}</td><td>${$m(r.q.total)}${r.q.balance>0.004?` <span class="chip warn">${$m(r.q.balance)} open</span>`:' <span class="chip ok">paid</span>'}</td><td class="sm" style="text-align:left">${acts.length?acts.join('<br>'):'<span class="muted">Matches</span>'}</td></tr>`}).join('');
+ const nCh=P.filter(r=>r.kind==='invoice'&&(r.ch.length||r.dep||r.wo.length)).length,nOk=P.filter(r=>r.kind==='invoice'&&!(r.ch.length||r.dep||r.wo.length)).length;const qT=Q.reduce((a,q)=>a+q.total,0);
+ modal('QuickBooks vs the ERP',`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px">${[[Q.length,'QuickBooks invoices'],[$m(qT),'billed in QuickBooks'],[nOk,'already match'],[nCh,'to fix']].map(([v,l])=>`<div class="panel" style="margin:0;padding:8px 12px;flex:1;min-width:120px"><div style="font-size:1.2rem;font-weight:700">${v}</div><div class="sm muted">${l}</div></div>`).join('')}</div>
+ <div style="max-height:56vh;overflow:auto"><table class="tx-tab" id="qbr-tbl"><tr><th></th><th>Invoice</th><th>Customer</th><th>QuickBooks</th><th style="text-align:left">What changes in the ERP</th></tr>${rows}</table></div><p class="sm muted" style="margin-bottom:0">Ticked rows are updated to match QuickBooks. Deposits are applied on the day the bank received them. Each invoice keeps its old values, and every change is in the Activity log.</p>`,
+ {label:`Apply ${nCh} change${nCh===1?'':'s'}`,submit:()=>{const pick=new Set($$('[data-qbr]').filter(x=>x.checked).map(x=>+x.dataset.qbr));const n=qbApply(P,pick);rerender();toast(`${n} invoice${n===1?'':'s'} now match QuickBooks`)}});
+ try{let el=$('#qbr-tbl');while(el&&el.parentElement&&el.parentElement.id!=='modal-root'&&el.parentElement!==document.body)el=el.parentElement;if(el){el.style.maxWidth='1100px';el.style.width='96vw'}}catch(e){}}
+/* the button: on the bank check page */
+if(VIEWS.bankcheck){const _vBcQb=VIEWS.bankcheck;VIEWS.bankcheck=function(){const h=_vBcQb.apply(this,arguments);const box=`<section class="panel mb" style="padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div><b>Reconcile with QuickBooks</b><div class="sm muted">Upload QuickBooks’ invoices PDF: amounts, freight, discounts, dates and payments are matched to the ERP and the bank.</div></div><span class="grow"></span>${btn('Upload QuickBooks invoices','qbr-open',{},'primary')}</section>`;const k=h.indexOf('<section');return k>=0?h.slice(0,k)+box+h.slice(k):box+h}}
 
 </script>
 <script>/* secure.js */
