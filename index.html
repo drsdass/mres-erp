@@ -7281,11 +7281,11 @@ function bcCheck(){ensureGL();const bank=(S.gl.bank||[]).filter(b=>b.date);const
  /* payments: confirmed by a deposit, a likely deposit, or nothing in the bank */
  const payRows=[];invs.forEach(i=>bcPays(i).forEach(p=>{if(p.credit)return;const m=matchedTo(p.key);if(m){used.add(m.id);payRows.push({i,p,st:'ok',b:m});return}payRows.push({i,p,st:null})}));
  payRows.filter(r=>!r.st).forEach(r=>{const {i,p}=r;if(!inCov(p.date)){r.st='outside';return}
-  const c=dep.filter(b=>!used.has(b.id)&&!(b.status==='Matched'&&b.match)&&Math.abs(b.amt-p.amt)<=50&&bcDays(i.issued,b.date)>=-14&&bcDays(p.date,b.date)<=60&&bcDays(p.date,b.date)>=-60).sort((a,b)=>(bcCust(b.desc)===i.acct)-(bcCust(a.desc)===i.acct)||Math.abs(a.amt-p.amt)-Math.abs(b.amt-p.amt)||Math.abs(bcDays(p.date,a.date))-Math.abs(bcDays(p.date,b.date)));
+  const c=dep.filter(b=>!used.has(b.id)&&!(b.status==='Matched'&&b.match)&&bcCust(b.desc)===i.acct&&Math.abs(b.amt-p.amt)<=50&&bcDays(i.issued,b.date)>=-14&&bcDays(p.date,b.date)<=60&&bcDays(p.date,b.date)>=-60).sort((a,b)=>(bcCust(b.desc)===i.acct)-(bcCust(a.desc)===i.acct)||Math.abs(a.amt-p.amt)-Math.abs(b.amt-p.amt)||Math.abs(bcDays(p.date,a.date))-Math.abs(bcDays(p.date,b.date)));
   if(c[0]){used.add(c[0].id);r.st='likely';r.b=c[0]}else r.st='none'});
  /* one deposit that paid several invoices at once (2 to 4, same customer, within 60 days) */
  const left=payRows.filter(r=>r.st==='none');const byC={};left.forEach(r=>(byC[r.i.acct]=byC[r.i.acct]||[]).push(r));
- Object.values(byC).forEach(rs=>{rs=rs.slice(0,14);dep.filter(b=>!used.has(b.id)&&!(b.status==='Matched'&&b.match)).forEach(b=>{if(used.has(b.id))return;const pool=rs.filter(r=>r.st==='none'&&Math.abs(bcDays(r.p.date,b.date))<=60&&r.p.amt<b.amt+50);let best=null;
+ Object.values(byC).forEach(rs=>{rs=rs.slice(0,14);dep.filter(b=>!used.has(b.id)&&!(b.status==='Matched'&&b.match)&&bcCust(b.desc)===rs[0].i.acct).forEach(b=>{if(used.has(b.id))return;const pool=rs.filter(r=>r.st==='none'&&Math.abs(bcDays(r.p.date,b.date))<=60&&r.p.amt<b.amt+50);let best=null;
   const go=(k,pick,tot)=>{if(best)return;if(pick.length>=2&&Math.abs(tot-b.amt)<=50){best=pick.slice();return}if(pick.length===4||k>=pool.length||tot>b.amt+50)return;for(let j=k;j<pool.length&&!best;j++){pick.push(pool[j]);go(j+1,pick,tot+pool[j].p.amt);pick.pop()}};go(0,[],0);
   if(best){used.add(b.id);best.forEach(r=>{r.st='likely';r.b=b;r.group=best.length})}})});
  /* 1. future dates */
@@ -8400,6 +8400,50 @@ if(typeof aiFresh==='function'){const _aiFreshPk=aiFresh;aiFresh=function(o){con
  const old=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided&&!i.lines);if(!old.length)return d;const billed=sum(old,i=>+i.amount||0);
  const shippedVal=sum(o.lines,l=>(+l.shipped||0)*(+l.price||0)),viaLines=sum(o.lines,l=>(+l.invoiced||0)*(+l.price||0));
  if(billed+viaLines>=shippedVal-0.5)return null}catch(e){}return d}}
+
+</script>
+<script>/* recon1202.js */
+/* recon1202.js: the Dec 2 invoice reconciliation. Every QuickBooks invoice tied to the Wells Fargo deposit that paid it,
+   worked out from the bank statements and QuickBooks (Invoice List by Date, Dec 1). One click makes the ERP agree. */
+const RC_KEY=[
+ ['2026-06-30',37000,['1002']],
+ ['2026-07-30',14980,[['1008',14980]]],
+ ['2026-09-02',16320,['1007']],
+ ['2026-09-10',8100,['1015']],
+ ['2026-09-17',6200,['1011']],
+ ['2026-09-28',2800,['1010']],
+ ['2026-10-01',23535.90,['1004','1005','1012','1013','1016']],
+ ['2026-10-06',8400,['1014']],
+ ['2026-10-19',14980,[['1008',14980]]],
+ ['2026-10-22',14952.66,['1003','1019','1020']],
+ ['2026-11-02',8160,['1006']],
+ ['2026-11-18',37514,['1022','1023','1024','1025','1026','1027']],
+ ['2026-11-25',25414.24,['1017','1018','1021','1029']]];
+function rcBank(date,amt){const L=(S.gl.bank||[]).filter(b=>Math.abs((+b.amt||0)-amt)<0.01&&Math.abs(dd(b.date)-dd(date))<=4);return L.sort((a,b)=>Math.abs(dd(a.date)-dd(date))-Math.abs(dd(b.date)-dd(date)))[0]||null}
+function rcPlan(){const rows=RC_KEY.map(([date,amt,list])=>{const parts=list.map(x=>Array.isArray(x)?{id:x[0],amt:x[1]}:{id:x,amt:null}).map(p=>{const i=byId(S.invoices,p.id);return{...p,i,amt:p.amt!=null?p.amt:i?r2(+i.amount||0):0}});
+  const bl=rcBank(date,amt);const tot=r2(sum(parts,p=>p.amt));const probs=[];if(!bl)probs.push('deposit not in Banking');parts.forEach(p=>{if(!p.i)probs.push(`invoice ${p.id} missing`);else if(p.i.voided)probs.push(`invoice ${p.id} is void`)});
+  if(Math.abs(tot-amt)>0.01)probs.push(`invoices add up to ${$m(tot)}, not ${$m(amt)} (fix the amounts with Upload QuickBooks invoices first)`);if(bl&&locked(bl.date))probs.push('period locked');
+  const rid='rc'+date.replace(/-/g,'')+'_'+Math.round(amt);const key='RCPT:'+rid;
+  const done=bl&&bl.status==='Matched'&&String(bl.match||'').split('#')[0]===key&&parts.every(p=>p.i&&(p.i.pays||[]).some(q=>q.rid===rid&&Math.abs(q.amt-p.amt)<0.01));
+  return{date,amt,parts,bl,probs,rid,done}});return rows}
+A['rc-apply']=()=>{ensureGL();const rows=rcPlan().filter(r=>!r.done&&!r.probs.length);if(!rows.length)return toast('Nothing to change.');
+ if(!(typeof confirmBox==='function'?confirmBox:confirm)(`Tie ${rows.length} deposit${rows.length===1?'':'s'} to ${sum(rows,r=>r.parts.length)} invoice payments?\n\nEach invoice's payments are replaced by the real deposit that paid it, on the day the bank received it. Deposits booked some other way are unbooked first so nothing is counted twice. Every change goes in the Activity log.`))return;
+ const target={};rows.forEach(r=>r.parts.forEach(p=>(target[p.id]=target[p.id]||[]).push({rid:r.rid,date:r.bl.date,amt:p.amt,method:/WT |wire/i.test(r.bl.desc)?'Wire':'ACH',acct:'1000',ref:'',by:USER.name,note:'Reconciled to the bank Dec 2'})));
+ const ids=Object.keys(target);const oldKeys=new Set();const ch=[];
+ ids.forEach(id=>{const i=byId(S.invoices,id);(i.pays||[]).forEach((p,k)=>{if(p.method!=='Credit')oldKeys.add(p.rid?'RCPT:'+p.rid:`PAY:${i.id}:${k}`)});
+  const keep=(i.pays||[]).filter(p=>p.method==='Credit');const was=i.paid||0;i.pays=[...keep,...target[id]];i.paid=r2(sum(i.pays,p=>+p.amt||0));i.paidOn=target[id].map(p=>p.date).sort().pop();delete i.reopened;
+  ch.push({f:`Invoice ${id} paid`,from:$m(was),to:$m(i.paid)});const o=byId(S.orders,i.ref);if(o&&i.paid>=i.amount-0.004&&['Invoiced','Shipped'].includes(o.status)){o.status='Completed';o.dates=o.dates||{};o.dates.Completed=i.paidOn}});
+ /* bank lines: release old matches to these invoices, unbook deposits that were booked as journal entries */
+ let unbooked=0;(S.gl.bank||[]).forEach(b=>{const k=String(b.match||'').split('#')[0];if(b.status==='Matched'&&oldKeys.has(k)&&!rows.some(r=>r.bl===b)){b.status='Unmatched';b.match=null;b.note=''}});
+ rows.forEach(r=>{const b=r.bl;if(b.entry){S.gl.manual=(S.gl.manual||[]).filter(x=>x.id!==b.entry);unbooked++}if(b.match)delete S.gl.cleared[b.match];b.status='Unmatched';b.match=null;b.entry=null});
+ const cl=cashLines();let tied=0,before=0;rows.forEach(r=>{const c=cl.find(x=>x.e.id==='RCPT:'+r.rid);if(c){r.bl.status='Matched';r.bl.match=c.key;r.bl.note=c.ref;S.gl.cleared[c.key]=true;tied++}else if(r.bl.date<S.gl.start){r.bl.status='In QuickBooks';before++}});
+ log(`Reconciled ${ids.length} invoices to ${rows.length} bank deposits${unbooked?` (${unbooked} deposit${unbooked===1?' was':'s were'} booked another way and got unbooked)`:''}`,ch);save();rerender();
+ toast(`${tied} deposits matched to their invoices${before?`, ${before} before the books start`:''}${unbooked?`, ${unbooked} unbooked from other accounts`:''}.`)};
+function rcPanel(){if(!isOwner())return '';const R=rcPlan();const todo=R.filter(r=>!r.done&&!r.probs.length).length,bad=R.filter(r=>r.probs.length).length;
+ const row=r=>`<tr><td class="nowrap">${fds(r.date)}</td><td class="n">${$m(r.amt)}</td><td>${r.parts.map(p=>`<b>${esc(p.id)}</b>${p.amt!==(p.i&&r2(+p.i.amount||0))?` <span class="muted sm">${$m(p.amt)}</span>`:''}`).join(' + ')}</td><td>${r.done?chip('Done','ok'):r.probs.length?`<span class="sm" style="color:var(--alert)">${esc(r.probs.join('; '))}</span>`:chip('To apply','warn')}</td></tr>`;
+ return `<section class="panel mb" id="rc-panel"><div class="ph"><h3>Invoices tied to the deposits that paid them</h3>${todo?btn(`Apply ${todo} deposit${todo===1?'':'s'}`,'rc-apply',{},'primary'):''}</div><div class="pb"><p class="sm muted" style="margin-top:0">Worked out from the Wells Fargo statements and QuickBooks (Dec 1). ${todo?`Apply replaces each invoice's payments with the real deposit, so the ERP, the bank and QuickBooks agree.`:bad?'':'All of these agree with the bank.'}</p>
+ <div class="tbl-wrap"><table><thead><tr><th>Deposit</th><th class="n">Amount</th><th>Invoices it paid</th><th>Status</th></tr></thead><tbody>${R.map(row).join('')}</tbody></table></div></div></section>`}
+if(VIEWS.bankcheck){const _vBcRc=VIEWS.bankcheck;VIEWS.bankcheck=function(){const h=_vBcRc.apply(this,arguments);try{const p=rcPanel();if(!p)return h;const k=h.indexOf('<section');return k<0?p+h:h.slice(0,k)+p+h.slice(k)}catch(e){return h}}}
 
 </script>
 <script>/* secure.js */
