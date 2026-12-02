@@ -8201,6 +8201,25 @@ const _closeViewMc=closeView;closeView=function(E){const mo=ui.closeMo||iso(new 
  <section class="panel mb"><div class="ph"><h3>Possible miscoding</h3><span class="grow"></span><span class="sm muted">${M.length?`${M.length} to check`:'None'}</span></div><div class="pb">${M.length?`<table class="tx-tab"><tr><th>Date</th><th style="text-align:left">Bank line</th><th>Amount</th><th style="text-align:left">Booked to</th><th style="text-align:left">Usually</th><th></th></tr>${M.map(x=>`<tr><td>${fds(x.b.date)}</td><td style="text-align:left" class="sm">${esc(String(x.b.desc).slice(0,60))}</td><td>${$m(Math.abs(x.b.amt))}</td><td style="text-align:left">${esc(aLabel(x.acct))}</td><td style="text-align:left">${esc(aLabel(x.usual))} <span class="muted sm">(${x.n} of ${x.tot})</span></td><td>${btn('Move to usual','mc-rebook',{id:x.b.id,to:x.usual},'sm')}</td></tr>`).join('')}</table><div class="sm muted" style="margin-top:6px">Compares each bank line with how the same vendor was booked in other months. Leave it if this one really was different.</div>`:'<span class="muted sm">Every bank line this month went to the account that vendor is usually booked to.</span>'}</div></section>`};
 
 </script>
+<script>/* slipwatch.js */
+/* slipwatch.js: packing slips leave a trail, and nothing printed gets forgotten.
+   - Every packing slip made (printed or downloaded) is recorded on the order and in the Activity log.
+   - Sales orders show a "Slip printed" chip.
+   - My work: "Slip printed, not marked shipped" lists orders whose slip went out but that the ERP still thinks are
+     waiting; one click opens Ship, which drafts the invoice and puts it in "Invoices ready to send". */
+const _pspSw=packingSlipPDF;packingSlipPDF=async function(o,mode){const r=await _pspSw.apply(this,arguments);try{(o.slips=o.slips||[]).push({at:new Date().toISOString(),by:USER.name,mode:mode||''});o.slips=o.slips.slice(-20);save()}catch(e){}return r};
+const _slipSaveSw=A['slip-save'];A['slip-save']=async d=>{const o=byId(S.orders,d.id);const n=o&&(o.slips||[]).length;await _slipSaveSw(d);if(o&&(o.slips||[]).length>n){log(`Downloaded a packing slip for ${oLabel(o)}`);save()}};
+function swOpen(o){return (o.lines||[]).some(l=>typeof rem==='function'?rem(l)>0:(+l.qty||0)>(+l.shipped||0))}
+function swPending(){const cut=Date.now()-14*864e5;return (S.orders||[]).filter(o=>{const s=(o.slips||[]).slice(-1)[0];return s&&Date.parse(s.at)>cut&&swOpen(o)&&!/Cancel/i.test(o.status||'')}).map(o=>({o,s:o.slips.slice(-1)[0]})).sort((a,b)=>a.s.at<b.s.at?-1:1)}
+A['sw-ship']=d=>M.ship(d.id);
+const _mwCardsSw=mwCards;mwCards=function(){const C=_mwCardsSw.apply(this,arguments);try{const P=swPending();if(P.length){const k=C.findIndex(c=>c.title==='Invoices ready to send');
+ C.splice(k>=0?k+1:0,0,{title:'Slip printed, not marked shipped',tone:'alert',n:P.length,help:'A packing slip was printed or downloaded for these, but they aren’t marked shipped, so no invoice has been drafted. Click one to mark it shipped (add tracking); its invoice then appears in Invoices ready to send.',
+  rows:P.map(x=>({t:`${esc(aname(x.o.acct))} · ${esc(x.o.cpo?'PO '+x.o.cpo:oLabel(x.o))}`,s:`${esc(oLabel(x.o))} · slip ${x.s.mode==='pack'?'(packed)':''} by ${esc(x.s.by||'')} ${esc(ago(x.s.at))}`,r:'Mark shipped →',hot:Date.now()-Date.parse(x.s.at)>36e5*20,attrs:`data-action="sw-ship" data-id="${esc(x.o.id)}"`})),go:null})}}catch(e){console.warn('slipwatch',e)}return C};
+const _navSw=navCounts;navCounts=function(){const c=_navSw.apply(this,arguments);try{const n=swPending().length;if(n)c.flow=(c.flow||0)+n}catch(e){}return c};
+/* "Slip printed" chip on the sales orders list */
+if(VIEWS.sales){const _vSalesSw=VIEWS.sales;VIEWS.sales=function(){let h=_vSalesSw.apply(this,arguments);try{(S.orders||[]).forEach(o=>{const s=(o.slips||[]).slice(-1)[0];if(!s)return;const tag=`<tr class="click" data-href="${oHref(o)}"><td>`;h=h.split(tag).join(tag+`<span class="chip plain" title="Packing slip by ${esc(s.by||'')} ${esc(fd(s.at.slice(0,10)))}" style="margin-bottom:3px">${ic('box',12)} Slip ${esc(fds(s.at.slice(0,10)))}</span><br>`)})}catch(e){}return h}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
