@@ -8086,6 +8086,13 @@ function skSnap(){const v=$('#view');if(!v)return null;const out={hash:location.
 function skRestore(s){if(!s||s.hash!==location.hash)return;const v=$('#view');if(!v)return;if(s.els.length){const map={};v.querySelectorAll('*').forEach(el=>{if(el.scrollHeight>el.clientHeight+2){const k=skKey(el,v);if(!(k in map))map[k]=el}});s.els.forEach(x=>{const el=map[x.k];if(el&&Math.abs(el.scrollTop-x.t)>1)el.scrollTop=x.t})}if(s.view&&Math.abs(v.scrollTop-s.view)>1)v.scrollTop=s.view;if(s.win&&Math.abs(window.scrollY-s.win)>1)window.scrollTo(0,s.win)}
 let skUser=0;['wheel','touchmove','keydown','pointerdown'].forEach(ev=>window.addEventListener(ev,()=>{skUser=Date.now()},{passive:true,capture:true}));
 const _renderSk=render;render=function(){const s=skSnap();const t0=Date.now();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>{if(skUser<t0)skRestore(s)})}catch(e){}return r};
+/* background redraws wait while you're typing in a box, choosing from a list or have a menu open
+   (so a save or a teammate's change can't wipe what you're doing); they catch up the moment you're done */
+let skPend=false,skHash=location.hash;
+function skBusy(){const a=document.activeElement;const v=document.getElementById('view');if(document.getElementById('dd'))return true;if(a&&v&&v.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|range)$/i.test(a.type||''))return true;return false}
+const _renderDefer=render;render=function(keep){const user=Date.now()-skUser<1500;if(keep===true&&!user&&location.hash===skHash&&skBusy()){skPend=true;return}skPend=false;skHash=location.hash;return _renderDefer.apply(this,arguments)};
+function skCatchUp(){if(skPend&&!skBusy()){skPend=false;render(true)}}
+document.addEventListener('focusout',()=>setTimeout(skCatchUp,120),true);document.addEventListener('click',()=>setTimeout(skCatchUp,200),true);setInterval(skCatchUp,4000);
 
 </script>
 <script>/* bankdedupe.js */
@@ -8338,6 +8345,8 @@ function tbArrange(){const top=$('#top');if(!top||tbBusy)return;tbBusy=true;try{
  const st=$('#syncst');if(st&&!st.dataset.state)setSync(typeof syncState!=='undefined'?syncState:'saved')}finally{tbBusy=false}}
 const _renderShellTb=renderShell;renderShell=function(){_renderShellTb.apply(this,arguments);tbArrange()};
 {const top=document.getElementById('top');if(top)new MutationObserver(()=>{if(!tbBusy)tbArrange()}).observe(top,{childList:true})}
+/* open menus (account menu, bell) survive the top bar being redrawn by a background save or sync */
+const _renderShellDd=renderShell;renderShell=function(){const dd=document.getElementById('dd');const r=_renderShellDd.apply(this,arguments);try{if(dd&&!document.contains(dd)){const top=document.getElementById('top');if(top)top.appendChild(dd)}}catch(e){}return r};
 
 </script>
 </body>
