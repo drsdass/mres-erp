@@ -8395,6 +8395,11 @@ const _recvPk=M.recv;M.recv=o=>{const tied=ui.stApply;_recvPk(o);const f=$('#mfo
    if(e){const k=cashKey(e,e.lines.findIndex(l=>coa(l.acct).type==='Bank'));bl.status='Matched';bl.match=k;bl.note=e.ref;S.gl.cleared[k]=true;log(`Bank deposit ${$m(bl.amt)} on ${fd(bl.date)} tied to ${e.ref}`);save();rerender();toast('Payment recorded and matched to the bank deposit')}},0)},{capture:true})};
 /* a Void button next to Record payment on Receivables */
 if(VIEWS.finance){const _finPk=VIEWS.finance;VIEWS.finance=function(){let h=_finPk.apply(this,arguments);try{(S.invoices||[]).forEach(i=>{if(i.voided)return;const b=btn('Record payment','pay-inv',{id:i.id},'sm');if(h.includes(b))h=h.split(b).join(b+' '+btn('Void','bc-void',{id:i.id},'sm ghost'))})}catch(e){}return h}}
+/* never draft a second invoice for what older invoices (sheet, QuickBooks) already billed on the order */
+if(typeof aiFresh==='function'){const _aiFreshPk=aiFresh;aiFresh=function(o){const d=_aiFreshPk.apply(this,arguments);if(!d||!o)return d;try{
+ const old=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided&&!i.lines);if(!old.length)return d;const billed=sum(old,i=>+i.amount||0);
+ const shippedVal=sum(o.lines,l=>(+l.shipped||0)*(+l.price||0)),viaLines=sum(o.lines,l=>(+l.invoiced||0)*(+l.price||0));
+ if(billed+viaLines>=shippedVal-0.5)return null}catch(e){}return d}}
 
 </script>
 <script>/* secure.js */
