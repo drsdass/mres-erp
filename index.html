@@ -8317,10 +8317,20 @@ function invToApply(){if(!S||!Array.isArray(S.accounts))return 0;let n=0;
 const _boot2It=boot2;boot2=function(){const r=_boot2It.apply(this,arguments);try{invToApply()}catch(e){}return r};
 let itLast=0;const _renderIt=render;render=function(){try{if(Date.now()-itLast>3e4){itLast=Date.now();invToApply()}}catch(e){}return _renderIt.apply(this,arguments)};
 /* belt and braces at the moment of sending */
-if(typeof aiDraft==='function'){const _aiDraftIt=aiDraft;aiDraft=function(o){const d=_aiDraftIt.apply(this,arguments);try{const to=o&&invToFor(o.acct);if(d&&to)d.to=to}catch(e){}return d}}
+if(typeof aiDraft==='function'){const _aiDraftIt=aiDraft;aiDraft=function(o){const d=_aiDraftIt.apply(this,arguments);try{const ord=typeof o==='string'?byId(S.orders,o):o;const to=ord&&invToFor(ord.acct);if(d&&to)d.to=to}catch(e){}return d}}
 const _invEmailIt=A['inv-email'];A['inv-email']=async d=>{const i=byId(S.invoices,d.id);const to=i&&invToFor(i.acct);if(to){const a=acct(i.acct);if(a)a.apEmail=to;const o=byId(S.orders,i.ref);if(o)o.apEmail=to}return _invEmailIt(d)};
 const _rmEmailIt=rmEmail;rmEmail=function(a){return (a&&invToFor(a.id))||_rmEmailIt.apply(this,arguments)};
 if(typeof aiFresh==='function'){const _aiFreshIt=aiFresh;aiFresh=function(o){const d=_aiFreshIt.apply(this,arguments);try{const to=o&&invToFor(o.acct);if(d&&to)d.to=to}catch(e){}return d}}
+
+</script>
+<script>/* invnum.js */
+/* invnum.js: invoice numbers never clash.
+   A draft takes the next number when it's made; if another invoice used that number in the meantime, the draft now
+   moves to the next free number when it's opened or created (and tells you), instead of stopping with an error. */
+function inFree(){const used=new Set((S.invoices||[]).map(i=>String(i.id)));let n=Math.max(1000,...(S.invoices||[]).map(i=>+i.id||0))+1;while(used.has(String(n)))n++;return String(n)}
+function inFix(oid){const d=(S.invDrafts||{})[oid];if(d&&(S.invoices||[]).some(i=>String(i.id)===String(d.num))){const was=d.num;d.num=inFree();return was}return null}
+if(M.invEdit){const _invEditIn=M.invEdit;M.invEdit=function(oid){const was=inFix(oid);const r=_invEditIn.apply(this,arguments);if(was)setTimeout(()=>toast(`Invoice ${was} was used by another invoice, so this one is now ${S.invDrafts[oid].num}`),300);return r}}
+const _aiFinalIn=aiFinal;aiFinal=function(oid,dd,email){try{const f=$('#mform');const el=f&&f.querySelector('[name=num]');if(el&&(S.invoices||[]).some(i=>String(i.id)===el.value.trim())){const was=el.value.trim();el.value=inFree();toast(`Invoice ${was} was already used, so this one is ${el.value}`)}}catch(e){}return _aiFinalIn.apply(this,arguments)};
 
 </script>
 <script>/* secure.js */
