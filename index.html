@@ -8084,7 +8084,8 @@ if(VIEWS.bankcheck){const _vBcQb=VIEWS.bankcheck;VIEWS.bankcheck=function(){cons
 function skKey(el,root){const p=[];let e=el;while(e&&e!==root&&p.length<8){const par=e.parentElement;if(!par)break;const cls=(e.className&&typeof e.className==='string'?e.className.trim().split(/\s+/)[0]:'');const sib=[...par.children].filter(x=>x.tagName===e.tagName&&(x.className&&typeof x.className==='string'?x.className.trim().split(/\s+/)[0]:'')===cls);p.unshift(e.tagName+(cls?'.'+cls:'')+(e.id?'#'+e.id:'')+':'+sib.indexOf(e));e=par}return p.join('>')}
 function skSnap(){const v=$('#view');if(!v)return null;const out={hash:location.hash,win:window.scrollY,view:v.scrollTop,els:[]};v.querySelectorAll('*').forEach(el=>{if(el.scrollTop>0&&el.scrollHeight>el.clientHeight+2)out.els.push({k:skKey(el,v),t:el.scrollTop})});return out}
 function skRestore(s){if(!s||s.hash!==location.hash)return;const v=$('#view');if(!v)return;if(s.els.length){const map={};v.querySelectorAll('*').forEach(el=>{if(el.scrollHeight>el.clientHeight+2){const k=skKey(el,v);if(!(k in map))map[k]=el}});s.els.forEach(x=>{const el=map[x.k];if(el&&Math.abs(el.scrollTop-x.t)>1)el.scrollTop=x.t})}if(s.view&&Math.abs(v.scrollTop-s.view)>1)v.scrollTop=s.view;if(s.win&&Math.abs(window.scrollY-s.win)>1)window.scrollTo(0,s.win)}
-const _renderSk=render;render=function(){const s=skSnap();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>skRestore(s));setTimeout(()=>skRestore(s),60)}catch(e){}return r};
+let skUser=0;['wheel','touchmove','keydown','pointerdown'].forEach(ev=>window.addEventListener(ev,()=>{skUser=Date.now()},{passive:true,capture:true}));
+const _renderSk=render;render=function(){const s=skSnap();const t0=Date.now();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>{if(skUser<t0)skRestore(s)})}catch(e){}return r};
 
 </script>
 <script>/* bankdedupe.js */
@@ -8233,7 +8234,8 @@ function soAuto(){if(!S||!Array.isArray(S.orders))return 0;const need=S.orders.f
  if(need.length)save();return need.length}
 /* run when the ERP opens, and whenever orders change */
 const _boot2So=boot2;boot2=function(){const r=_boot2So.apply(this,arguments);try{const n=soAuto();if(n)setTimeout(()=>toast(`${n} order${n===1?'':'s'} without an SO number got the next one${n===1?'':'s'} in order`),1200)}catch(e){}return r};
-const _renderSo=render;render=function(){try{if(S&&(S.orders||[]).some(o=>!o.so&&!o.demo&&!/cancel/i.test(o.status||'')))soAuto()}catch(e){}return _renderSo.apply(this,arguments)};
+/* at most once a minute, so two open browsers (one not yet reloaded) can't keep overwriting each other */
+let soLast=0;const _renderSo=render;render=function(){try{if(Date.now()-soLast>6e4&&S&&(S.orders||[]).some(o=>!o.so&&!o.demo&&!/cancel/i.test(o.status||''))){soLast=Date.now();soAuto()}}catch(e){}return _renderSo.apply(this,arguments)};
 /* a Google Sheet upload never blanks a number the ERP assigned */
 if(typeof ssApply==='function'){const _ssApplySo=ssApply;ssApply=function(){const keep=new Map((S.orders||[]).filter(o=>o.so).map(o=>[o.id,o.so]));const r=_ssApplySo.apply(this,arguments);(S.orders||[]).forEach(o=>{if(!o.so&&keep.has(o.id))o.so=keep.get(o.id)});return r}}
 
