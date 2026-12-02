@@ -8333,6 +8333,63 @@ if(M.invEdit){const _invEditIn=M.invEdit;M.invEdit=function(oid){const was=inFix
 const _aiFinalIn=aiFinal;aiFinal=function(oid,dd,email){try{const f=$('#mform');const el=f&&f.querySelector('[name=num]');if(el&&(S.invoices||[]).some(i=>String(i.id)===el.value.trim())){const was=el.value.trim();el.value=inFree();toast(`Invoice ${was} was already used, so this one is ${el.value}`)}}catch(e){}return _aiFinalIn.apply(this,arguments)};
 
 </script>
+<script>/* paylink.js */
+/* paylink.js: customer payments and bank deposits stay tied together from either side.
+   From an invoice (Record payment): pick the bank deposit it came in on; the invoices that add up to it are filled in.
+   From a bank deposit: payments already recorded (one or several) are offered as a match, so the money is never counted twice. */
+function pkSubsets(items,target,maxN,limit){/* every combination (up to limit) summing to target, to the cent */
+ const T=Math.round(target*100),arr=items.map(x=>({x,c:Math.round(x.v*100)})).filter(a=>a.c>0&&a.c<=T).slice(0,26);const out=[];let steps=0;
+ const go=(i,sumC,pick)=>{if(out.length>=(limit||12)||++steps>4e5)return;if(sumC===T){out.push(pick.slice());return}if(i>=arr.length||pick.length>=(maxN||7))return;
+  for(let j=i;j<arr.length;j++){if(sumC+arr[j].c>T)continue;pick.push(arr[j].x);go(j+1,sumC+arr[j].c,pick);pick.pop()}};
+ go(0,0,[]);return out}
+function pkSubset(items,target,maxN){const all=pkSubsets(items,target,maxN);return all.sort((a,b)=>a.length-b.length)[0]||null}
+/* payments already in the books that no bank line is matched to yet, grouped the way the ledger posts them */
+function pkUnits(cust){const matched=new Set((S.gl.bank||[]).map(b=>b.match).filter(Boolean).map(k=>String(k).split('#')[0]));const U={};
+ (S.invoices||[]).filter(i=>!i.voided&&(!cust||i.acct===cust)).forEach(i=>(i.pays||[]).forEach((p,k)=>{if(p.method==='Credit'||!(+p.amt>0))return;
+  const id=p.rid?'RCPT:'+p.rid:`PAY:${i.id}:${k}`;if(matched.has(id))return;const u=U[id]=U[id]||{id,v:0,date:p.date,parts:[],acct:i.acct};u.v=r2(u.v+ +p.amt);u.parts.push({i,p,k})}));
+ return Object.values(U)}
+function pkCandidates(bl,cust){const near=u=>Math.abs(dd(u.date)-dd(bl.date))<=120;let units=pkUnits(cust).filter(near);const out=[];units.filter(u=>Math.abs(u.v-bl.amt)<0.01).forEach(u=>out.push([u]));
+ const byCust={};units.forEach(u=>(byCust[u.acct]=byCust[u.acct]||[]).push(u));
+ Object.values(byCust).forEach(list=>{if(list.length<2)return;const c=pkSubset(list.sort((a,b)=>dd(a.date)-dd(b.date)),bl.amt);if(c&&c.length>1)out.push(c)});
+ return out.sort((a,b)=>a.length-b.length).slice(0,4)}
+const pkInvs=g=>[...new Set(g.flatMap(u=>u.parts.map(x=>x.i.id)))];
+/* bank side: offer the recorded payments first */
+const _stApplyPk=A['st-apply'];A['st-apply']=d=>{const bl=(S.gl.bank||[]).find(x=>x.id===d.id);if(!bl||!(bl.amt>0))return _stApplyPk(d);
+ const C=pkCandidates(bl,d.cust);if(!C.length)return _stApplyPk(d);
+ modal('Already recorded from the invoice side?',`<p style="margin-top:0">${$m(bl.amt)} arrived on <b>${fd(bl.date)}</b>. These payments are already in the books and not tied to any bank deposit yet:</p>
+ <div style="display:flex;flex-direction:column;gap:8px">${C.map((g,n)=>{const inv=pkInvs(g);return btn(`${inv.length>1?'Invoices':'Invoice'} ${inv.join(' + ')}${g.length>1?` (${g.length} payments, ${$m(sum(g,u=>u.v))} together)`:`: ${$m(g[0].v)} recorded ${fd(g[0].date)}`}. Match it`,'pk-match',{bl:bl.id,ids:g.map(u=>u.id).join('|')},n?'':'primary')}).join('')}
+ ${btn('No, this is a new payment: record it','pk-new',{id:d.id,cust:d.cust||''},'ghost')}</div>
+ <p class="sm muted" style="margin-bottom:0">Matching ties the deposit to those payments and moves their date to ${fd(bl.date)}, the day the bank received it. Recording it again would count the money twice.</p>`,{label:null})};
+A['pk-new']=d=>{closeModal();_stApplyPk({id:d.id,cust:d.cust||undefined})};
+function pkTie(bl,ids){const units=pkUnits().filter(u=>ids.includes(u.id));if(!units.length)return 'Those payments aren’t open any more.';
+ const parts=units.flatMap(u=>u.parts);if(parts.some(x=>locked(x.p.date))||locked(bl.date))return 'That period is locked.';
+ const acct=(parts.find(x=>x.p.acct)||{p:{}}).p.acct||'1000';const one=units.length===1&&/^RCPT:/.test(units[0].id);const rid=one?units[0].id.slice(5):'d'+Date.now().toString(36);
+ parts.forEach(({i,p})=>{if(i.paidOn===p.date)i.paidOn=bl.date;p.date=bl.date;p.rid=rid;p.acct=p.acct||acct;if(!p.method||p.method==='Recorded earlier')p.method=/WT |wire/i.test(bl.desc)?'Wire':'ACH'});
+ const first=parts[0].p;parts.forEach(({p})=>{p.acct=first.acct;p.method=first.method;p.date=bl.date});
+ const c=cashLines().find(x=>x.e.id==='RCPT:'+rid);if(!c)return 'Couldn’t find that payment in the books.';
+ log(`Bank deposit ${$m(bl.amt)} on ${fd(bl.date)} tied to invoice${parts.length>1?'s':''} ${pkInvs(units).join(', ')}`);A['bank-match']({id:bl.id,key:c.key});return ''}
+A['pk-match']=d=>{closeModal();const bl=(S.gl.bank||[]).find(x=>x.id===d.bl);if(!bl)return;const err=pkTie(bl,String(d.ids).split('|'));if(err)return toast(err,true);toast(`Deposit matched. Bank and invoices agree.`)};
+/* invoice side: pick the deposit in the Receive payment form */
+function pkOpenDeposits(cust){const c=cust&&(S.accounts||[]).find(a=>a.id===cust);const words=c?String(c.name).toLowerCase().replace(/[^a-z0-9 ]/g,'').split(/\s+/).filter(w=>w.length>=4):[];
+ return (S.gl.bank||[]).filter(b=>b.status==='Unmatched'&&b.amt>0&&!locked(b.date)).map(b=>({b,hit:words.some(w=>String(b.desc).toLowerCase().includes(w))}))
+  .sort((x,y)=>(y.hit-x.hit)||(x.b.date<y.b.date?1:-1)).slice(0,25)}
+function pkFill(f,bl){const set=(n,v)=>{const el=f.querySelector(`[name=${n}]`);if(el&&v!=null)el.value=v};set('date',bl.date);set('method',/WT |wire/i.test(bl.desc)?'Wire':'ACH');set('ref',(bl.desc.match(/Trn#(\d+)|(\d{6,}\/\d+)/)||[])[0]||'');
+ const a=$('#bk-amt',f);if(a)a.value=bl.amt.toFixed(2);const ins=$$('[data-bkap]',f);const want=f.dataset.pkInv;
+ let all=pkSubsets(ins.map((x,n)=>({v:+x.dataset.max,el:x,n})),bl.amt);if(want&&all.some(c=>c.some(x=>x.el.dataset.bkap===want)))all=all.filter(c=>c.some(x=>x.el.dataset.bkap===want));
+ all.sort((a,b)=>sum(a,x=>x.n)/a.length-sum(b,x=>x.n)/b.length);const combo=all[0];
+ const note=$('#pk-note',f);if(combo){ins.forEach(x=>x.value='');combo.forEach(c=>c.el.value=r2(c.v).toFixed(2));bkLeft();if(note)note.innerHTML=`<span style="color:var(--ok,#15803d)">${ic('check',14)} Invoice${combo.length>1?'s':''} ${combo.map(c=>c.el.dataset.bkap).join(' + ')} add up exactly to this deposit.</span>`+(all.length>1?` <span style="color:#b45309">Another set of invoices adds up to the same amount too, so check the remittance and adjust if needed.</span>`:'')}
+ else{bkAlloc();if(note)note.innerHTML=`<span style="color:#b45309">No set of open invoices adds up exactly to ${$m(bl.amt)}. Filled oldest first: check the amounts (a wire fee may have been taken out).</span>`}}
+const _recvPk=M.recv;M.recv=o=>{const tied=ui.stApply;_recvPk(o);const f=$('#mform');if(!f||!$('#bk-amt',f))return;if(o&&o.inv)f.dataset.pkInv=o.inv;
+ if(tied){const bl=(S.gl.bank||[]).find(x=>x.id===tied);if(bl){f.querySelector('.fg').insertAdjacentHTML('afterbegin',`<div class="f full sm" id="pk-note"></div>`);setTimeout(()=>pkFill(f,bl),60)}return}
+ const acct=(f.querySelector('[name=acct]')||{}).value;const L=pkOpenDeposits(acct);
+ f.querySelector('.fg').insertAdjacentHTML('afterbegin',`<div class="f full"><span>Bank deposit it came in on</span><select name="pkdep" id="pk-dep"><option value="">Not in the bank feed yet (tie it later)</option>${L.map(({b,hit})=>opt(b.id,`${fds(b.date)} · ${$m(b.amt)} · ${String(b.desc).slice(0,60)}${hit?'  ★':''}`)).join('')}</select><div class="sm" id="pk-note" style="margin-top:4px">${L.length?'Pick the deposit and the invoices it covers are filled in. It’s then matched in Banking too.':'<span class="muted">No unmatched deposits in Banking right now.</span>'}</div></div>`);
+ $('#pk-dep',f).addEventListener('change',e=>{const bl=(S.gl.bank||[]).find(x=>x.id===e.target.value);if(bl)pkFill(f,bl);else $('#pk-note',f).innerHTML=''});
+ f.addEventListener('submit',()=>{const id=(f.querySelector('[name=pkdep]')||{}).value;if(!id)return;const amt=r2(($('#bk-amt',f)||{}).value);const date=(f.querySelector('[name=date]')||{}).value;
+  setTimeout(()=>{const bl=(S.gl.bank||[]).find(x=>x.id===id);if(!bl||bl.status!=='Unmatched')return;const before=r2(amt);if(Math.abs(before-bl.amt)>0.004)return toast(`Payment recorded. The deposit is ${$m(bl.amt)}, so it wasn’t tied: match it in Banking once the rest is recorded.`,true);
+   const e=ledger().E.filter(e=>/^RCPT:/.test(e.id)&&e.date===date).sort((a,b)=>a.id<b.id?1:-1).find(e=>Math.abs(sum(e.lines.filter(l=>coa(l.acct).type==='Bank'),l=>l.dr-l.cr)-bl.amt)<0.01);
+   if(e){const k=cashKey(e,e.lines.findIndex(l=>coa(l.acct).type==='Bank'));bl.status='Matched';bl.match=k;bl.note=e.ref;S.gl.cleared[k]=true;log(`Bank deposit ${$m(bl.amt)} on ${fd(bl.date)} tied to ${e.ref}`);save();rerender();toast('Payment recorded and matched to the bank deposit')}},0)},{capture:true})};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
