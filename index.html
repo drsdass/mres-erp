@@ -8498,6 +8498,50 @@ function mmPipeHtml(){const P=mmPipe(),D=mmData();const owed=sum(D.open,bkBal);c
 const _mmBandP=mmBand;mmBand=function(){const h=_mmBandP();if(!h)return h;let p='';try{p=mmPipeHtml()}catch(e){}const k=h.lastIndexOf('</div></section>');return k<0?h:h.slice(0,k)+p+h.slice(k)};
 
 </script>
+<script>/* coverage.js */
+/* coverage.js: "Can we fill our orders?" One page anyone can read: for each part, the orders that need it (oldest first),
+   what covers each one (stock on the shelf or which vendor PO and when it's due), and who comes up short. */
+const cvL=o=>o.so?'SO '+o.so:o.cpo?(/^po/i.test(o.cpo)?'':'PO ')+o.cpo:'Order';const CV_OPEN=['New','Waiting on parts','Partially shipped','Ready to pick','Packed'];
+function cvPart(sku){const it=item(sku);const orders=[];(S.orders||[]).filter(o=>CV_OPEN.includes(o.status)).forEach(o=>o.lines.forEach(l=>{if(l.sku!==sku)return;const q=rem(l);if(q>0)orders.push({o,q,date:o.date||''})}));
+ orders.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const sup=[];const have=Math.max(0,+(it&&it.onhand)||0);if(have)sup.push({kind:'stock',left:have,label:'In stock',date:null});
+ (S.pos||[]).filter(p=>poOpen(p)).forEach(p=>p.lines.forEach(l=>{if(l.sku!==sku)return;const left=(+l.qty||0)-(+l.received||0);if(left>0)sup.push({kind:p.status==='Draft'?'draft':'po',left,label:`${p.id}${p.status==='Draft'?' (draft, not sent)':''}`,date:p.exp||null,vendor:vend(p.vendor).name,p})}));
+ sup.sort((a,b)=>(a.kind==='stock'?-1:b.kind==='stock'?1:0)||(a.kind==='draft')-(b.kind==='draft')||String(a.date||'9999').localeCompare(String(b.date||'9999')));
+ const onPO=sum(sup.filter(s=>s.kind==='po'),s=>s.left),draft=sum(sup.filter(s=>s.kind==='draft'),s=>s.left);const pool=sup.map(s=>({...s}));
+ orders.forEach(r=>{let need=r.q;r.from=[];for(const s of pool){if(need<=0)break;if(s.left<=0)continue;const take=Math.min(s.left,need);s.left-=take;need-=take;r.from.push({s,take})}r.short=need;
+  const last=r.from[r.from.length-1];r.ready=r.short?null:r.from.some(f=>f.s.kind!=='stock')?(r.from.filter(f=>f.s.kind!=='stock').map(f=>f.s.date).filter(Boolean).sort().pop()||'unknown'):'now'});
+ const demand=sum(orders,r=>r.q),short=sum(orders,r=>r.short);
+ return{sku,it,name:(it&&(it.name||it.desc))||sku,orders,sup,have,onPO,draft,demand,short,spare:Math.max(0,have+onPO+draft-demand)}}
+function cvAll(){const skus=new Set();(S.orders||[]).filter(o=>CV_OPEN.includes(o.status)).forEach(o=>o.lines.forEach(l=>{if(rem(l)>0)skus.add(l.sku)}));return [...skus].map(cvPart).sort((a,b)=>(b.short>0)-(a.short>0)||b.demand-a.demand)}
+function cvBar(P){const tot=Math.max(P.demand,P.have+P.onPO+P.draft,1);const w=v=>Math.max(0,v/tot*100);
+ return `<div class="cv-bars"><div class="cv-row"><span>Orders need</span><div class="cv-track"><div style="width:${w(P.demand)}%;background:#64748b"></div></div><b>${P.demand}</b></div>
+ <div class="cv-row"><span>We'll have</span><div class="cv-track"><div style="width:${w(P.have)}%;background:#16a34a" title="In stock"></div><div style="width:${w(P.onPO)}%;background:#0ea5c6" title="On order"></div><div style="width:${w(P.draft)}%;background:#a5b4fc" title="Draft POs, not sent"></div></div><b>${P.have+P.onPO+P.draft}</b></div></div>`}
+function cvCard(P,open){const verdict=P.short?`<span class="chip alert">${P.short} short</span>`:`<span class="chip ok">Covered${P.spare?` · ${P.spare} spare`:''}</span>`;
+ const rows=P.orders.map(r=>`<tr class="${r.short?'cv-short':''}"><td><a class="link" href="${oHref(r.o)}">${esc(cvL(r.o))}</a><div class="sm muted">${esc(aname(r.o.acct))}${r.o.cpo&&r.o.so?' · PO '+esc(r.o.cpo):''}</div></td><td class="nowrap">${r.date?fds(r.date):'–'}</td><td class="n">${r.q}</td>
+  <td>${r.from.map(f=>`${f.take} from <b>${esc(f.s.label)}</b>${f.s.date?` <span class="muted">due ${fds(f.s.date)}</span>`:''}`).join('<br>')||'<span class="muted">nothing yet</span>'}</td>
+  <td>${r.short?`<b style="color:var(--alert)">${r.short} short</b>`:r.ready==='now'?'<span style="color:var(--ok)">Can ship now</span>':`Ready ${r.ready==='unknown'?'when the PO arrives':fds(r.ready)}`}</td></tr>`).join('');
+ const sup=`<div class="sm" style="margin-top:8px"><b>Supply:</b> ${P.have} in stock${P.sup.filter(s=>s.kind!=='stock').map(s=>` · ${s.left+0} on <b>${esc(s.label)}</b>${s.vendor?' from '+esc(s.vendor):''}${s.date?' due '+fds(s.date):''}`).join('')||' · nothing on order'}</div>`;
+ return `<details class="panel mb cv-card" ${open?'open':''}><summary><div class="cv-head"><div><b>${esc(P.name)}</b> <span class="muted sm">${esc(P.sku)}</span></div>${verdict}</div>${cvBar(P)}</summary><div class="pb">
+ ${P.short?(()=>{const so=P.orders.filter(r=>r.short);const all=so.length===P.orders.length;return `<div class="note" style="background:var(--alert-soft);margin-bottom:10px"><b>${P.short} short.</b> ${all?'Nothing covers these orders yet.':`Orders are filled oldest first, so the newest ${so.length===1?'order comes':'orders come'} up short:`} ${so.slice(0,4).map(r=>esc(cvL(r.o))).join(', ')}${so.length>4?` and ${so.length-4} more`:''}. ${btn(`Draft a PO for ${P.short}`,'cv-order',{sku:P.sku,q:P.short},'primary sm')}</div>`})():''}
+ <div class="tbl-wrap"><table><thead><tr><th>Order</th><th>Ordered</th><th class="n">Needs</th><th>Covered by</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>${sup}</div></details>`}
+VIEWS.coverage=id=>{const all=cvAll();const q=(ui.cvQ||'').toLowerCase();const list=q?all.filter(P=>(P.name+' '+P.sku).toLowerCase().includes(q)):all;const sh=all.filter(P=>P.short);
+ return `${phead('Can we fill our orders?','Every part on an open order: what we have, what’s coming, and which orders are covered. Oldest orders get parts first.')}
+ <div class="note mb" style="${sh.length?'background:var(--alert-soft)':''}">${sh.length?`<b>${sh.length} part${sh.length===1?' is':'s are'} short:</b> ${sh.map(P=>`${esc(P.name)} (${P.short})`).join(', ')}.`:'<b>Everything on order is covered.</b> Stock plus vendor POs cover every open order.'}</div>
+ <div class="toolbar mb"><input class="input" id="cv-q" placeholder="Type a part, e.g. pump, bushing, fan" value="${esc(ui.cvQ||'')}" style="max-width:360px"><span class="sm muted">${list.length} part${list.length===1?'':'s'}</span></div>
+ ${list.map((P,k)=>cvCard(P,!!q||P.short>0||(id&&id===P.sku))).join('')||'<div class="empty">No open orders need that part.</div>'}
+ <style>.cv-card summary{list-style:none;cursor:pointer;padding:14px 16px}.cv-card summary::-webkit-details-marker{display:none}.cv-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+ .cv-bars{margin-top:10px;display:grid;gap:6px}.cv-row{display:grid;grid-template-columns:90px 1fr 40px;gap:8px;align-items:center;font-size:12px}.cv-row b{text-align:right}.cv-track{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line,#e5e7eb)}
+ .cv-short td{background:var(--alert-soft)}@media(max-width:600px){.cv-row{grid-template-columns:70px 1fr 32px}}</style>`};
+document.addEventListener('input',e=>{if(e.target.id!=='cv-q')return;ui.cvQ=e.target.value;const pos=e.target.selectionStart;render();setTimeout(()=>{const el=$('#cv-q');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(x){}}},0)});
+A['cv-order']=d=>{const ok=draftPOs([{sku:d.sku,gap:+d.q}],'the shortage on the Can we fill it page');save();if(ok)location.hash='#/purchasing';else rerender()};
+A['cv-go']=d=>{ui.cvQ=d.q||'';location.hash='#/coverage'+(d.sku?'/'+encodeURIComponent(d.sku):'')};
+/* ways in: My work header, the part window, and Purchasing */
+if(VIEWS.mywork){const _mwCv=VIEWS.mywork;VIEWS.mywork=function(){let h=_mwCv.apply(this,arguments);const b=btn(ic('box',16)+' Can we fill our orders?','cv-go',{},'');return h.replace('<div class="actions">','<div class="actions">'+b)}}
+if(VIEWS.purchasing){const _puCv=VIEWS.purchasing;VIEWS.purchasing=function(){let h=_puCv.apply(this,arguments);return h.replace('<div class="actions">','<div class="actions">'+btn(ic('box',16)+' Can we fill our orders?','cv-go',{},'primary'))}}
+const _partCv=M.part;M.part=sku=>{_partCv(sku);const b=$('#mform .mbody');if(!b||!item(sku))return;const P=cvPart(sku);if(!P.demand)return;b.insertAdjacentHTML('afterbegin',`<div class="note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;${P.short?'background:var(--alert-soft)':''}"><span>${P.short?`<b>${P.short} short</b> for open orders`:`<b>Covered:</b> ${P.demand} needed, ${P.have} in stock + ${P.onPO} on order`}</span>${btn('See which orders','cv-go',{sku,q:P.name},'sm')}</div>`)};
+if(typeof HELP_GUIDE!=='undefined')HELP_GUIDE.unshift(['Can we fill our orders? (enough parts, pumps short)','enough parts pumps bushings short shortage covered stock on order po fill orders how many order more','**My work → Can we fill our orders?** (also on Purchasing, and in any part’s window: **See which orders**). Type the part, e.g. *pump*. Each part shows a red **short** or green **Covered**, two bars (what orders need vs. what we’ll have: in stock + on order), and every order oldest first with **what covers it** (stock, or which vendor PO and its due date) and when it can ship. Orders are filled oldest first, so the newest orders are the ones that come up short. Short? Click **Draft a PO for N**, then review and send it in Purchasing.']);
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
