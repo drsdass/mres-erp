@@ -8446,6 +8446,53 @@ function rcPanel(){if(!isOwner())return '';const R=rcPlan();const todo=R.filter(
 if(VIEWS.bankcheck){const _vBcRc=VIEWS.bankcheck;VIEWS.bankcheck=function(){const h=_vBcRc.apply(this,arguments);try{const p=rcPanel();if(!p)return h;const k=h.indexOf('<section');return k<0?p+h:h.slice(0,k)+p+h.slice(k)}catch(e){return h}}}
 
 </script>
+<script>/* mwmoney.js */
+/* mwmoney.js: owners see the money at the top of My work — what's owed, what came in, what was earned. Staff never see it. */
+function mmData(){const inv=(S.invoices||[]).filter(i=>!i.voided&&i.issued);const ym=TODAY.slice(0,7),yr=TODAY.slice(0,4);
+ const pm=(()=>{const d=pd(ym+'-01');d.setMonth(d.getMonth()-1);return iso(d).slice(0,7)})();
+ const open=inv.filter(i=>bkBal(i)>0.004).sort((a,b)=>String(a.due).localeCompare(String(b.due)));const over=open.filter(i=>invStatus(i)==='Overdue');
+ const soon=open.filter(i=>invStatus(i)!=='Overdue'&&dd(i.due)<=14);
+ const billed=m=>sum(inv.filter(i=>i.issued.slice(0,m.length)===m),i=>+i.amount||0);
+ const pays=inv.flatMap(i=>(i.pays&&i.pays.length?i.pays:i.paid>0&&i.paidOn?[{date:i.paidOn,amt:i.paid}]:[]).filter(p=>p.method!=='Credit'&&p.date));
+ const got=m=>sum(pays.filter(p=>String(p.date).slice(0,m.length)===m),p=>+p.amt||0);
+ let net=null,rev=null;try{ensureGL();const E=ledger().E.filter(e=>String(e.date).slice(0,4)===yr);let inc=0,cost=0;E.forEach(e=>e.lines.forEach(l=>{const t=coa(l.acct).type;if(/income/i.test(t))inc+=(l.cr||0)-(l.dr||0);else if(/cost of goods|expense/i.test(t))cost+=(l.dr||0)-(l.cr||0)}));net=r2(inc-cost);rev=r2(inc)}catch(e){}
+ const months=[];for(let k=5;k>=0;k--){const d=pd(ym+'-01');d.setMonth(d.getMonth()-k);const m=iso(d).slice(0,7);months.push({m,b:billed(m),g:got(m)})}
+ return{open,over,soon,ym,pm,yr,mBill:billed(ym),pBill:billed(pm),yBill:billed(yr),mGot:got(ym),pGot:got(pm),net,rev,months}}
+function mmChart(M){const W=560,H=150,pad=24,max=Math.max(1,...M.flatMap(x=>[x.b,x.g]));const bw=(W-pad*2)/M.length;const y=v=>H-20-(H-34)*v/max;
+ return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" role="img" aria-label="Invoiced and collected by month">${M.map((x,i)=>{const cx=pad+i*bw;const b1=Math.max(1,H-20-y(x.b)),b2=Math.max(1,H-20-y(x.g));
+  return `<g><title>${pd(x.m+'-01').toLocaleDateString('en-US',{month:'long'})}: invoiced ${$m(x.b)}, collected ${$m(x.g)}</title><rect x="${cx+bw*0.16}" y="${H-20-b1}" width="${bw*0.32}" height="${b1}" rx="3" fill="var(--mm-a,#0ea5c6)"/><rect x="${cx+bw*0.5}" y="${H-20-b2}" width="${bw*0.32}" height="${b2}" rx="3" fill="var(--mm-b,#16a34a)"/><text x="${cx+bw/2}" y="${H-5}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".65">${pd(x.m+'-01').toLocaleDateString('en-US',{month:'short'})}</text></g>`}).join('')}</svg>
+ <div class="sm muted" style="display:flex;gap:14px;margin-top:4px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mm-a,#0ea5c6)"></i> Invoiced</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mm-b,#16a34a)"></i> Collected</span></div>`}
+function mmBand(){if(!isOwner())return '';const D=mmData();const pmn=pd(D.pm+'-01').toLocaleDateString('en-US',{month:'long'});const pct=(a,b)=>`${pmn}: ${$c(b)}`;
+ const owed=sum(D.open,bkBal),od=sum(D.over,bkBal),sn=sum(D.soon,bkBal);const mon=pd(D.ym+'-01').toLocaleDateString('en-US',{month:'long'});
+ const tiles=kpis([{l:'Outstanding invoices',v:$c(owed),s:`${D.open.length} open${od?` · ${$c(od)} overdue`:' · none overdue'}`,c:od?'dn':''},
+  {l:'Due in the next 14 days',v:$c(sn),s:`${D.soon.length} invoice${D.soon.length===1?'':'s'}`},
+  {l:`Invoiced in ${mon} so far`,v:$c(D.mBill),s:pct(D.mBill,D.pBill),c:''},
+  {l:`Collected in ${mon} so far`,v:$c(D.mGot),s:pct(D.mGot,D.pGot),c:''},
+  {l:`Invoiced ${D.yr} to date`,v:$c(D.yBill),s:D.rev!=null?`${$c(D.rev)} income in the books`:''},
+  {l:`Net income ${D.yr} to date`,v:D.net==null?'–':$c(D.net),s:'income minus costs and expenses, from the books',c:D.net!=null&&D.net<0?'dn':''}]);
+ const list=D.open.slice(0,6).map(i=>{const s=invStatus(i);return `<tr><td><b>${esc(i.id)}</b> <span class="muted sm">${esc(aname(i.acct))}</span></td><td class="nowrap">${fds(i.due)}${s==='Overdue'?' '+chip(`${-dd(i.due)}d late`,'alert'):''}</td><td class="n">${$m(bkBal(i))}</td><td class="n nowrap">${btn(i.sentOn?'Remind':'Email','inv-email',{id:i.id},'sm')} ${btn('Record payment','pay-inv',{id:i.id},'sm')}</td></tr>`}).join('');
+ return `<section class="panel mb" id="mm-band"><div class="ph"><h3>${ic('dollar',16)} Money</h3><span class="sm muted">Owners only</span><a class="link sm" href="#/finance" style="margin-left:auto">All invoices →</a></div><div class="pb">${tiles}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:14px"><div><div class="sm" style="font-weight:600;margin-bottom:6px">Last 6 months</div>${mmChart(D.months)}</div>
+  <div><div class="sm" style="font-weight:600;margin-bottom:6px">Outstanding, soonest due first</div>${list?`<div class="tbl-wrap"><table><tbody>${list}</tbody></table></div>${D.open.length>6?`<div class="sm muted" style="margin-top:6px">+ ${D.open.length-6} more · <a class="link" href="#/finance">see all</a></div>`:''}`:'<div class="muted sm">Nothing outstanding.</div>'}</div></div></div></section>`}
+if(VIEWS.mywork){const _mwMm=VIEWS.mywork;VIEWS.mywork=function(){const h=_mwMm.apply(this,arguments);try{const b=mmBand();if(!b)return h;const i=h.indexOf('<div class="phead">'),j=i<0?-1:h.indexOf('<div class="actions">',i),k=j<0?-1:h.indexOf('</div></div>',j);return k>=0?h.slice(0,k+12)+b+h.slice(k+12):b+h}catch(e){return h}}}
+/* the pipeline: money not invoiced yet — what's ready to ship, what waits on parts, what shipped but isn't billed — and which parts unlock it */
+function mmPipe(){const OPEN=['New','Waiting on parts','Partially shipped','Ready to pick','Packed'];const os=(S.orders||[]).filter(o=>OPEN.includes(o.status));
+ const val=o=>sum(o.lines,l=>rem(l)*(+l.price||0));const ready=os.filter(o=>['Ready to pick','Packed'].includes(o.status)),wait=os.filter(o=>!['Ready to pick','Packed'].includes(o.status));
+ let unbilled=0,ub=[];(S.orders||[]).forEach(o=>{try{const f=aiFresh(o);if(f){const v=sum(f.lines,l=>l.qty*l.price);if(v>0){unbilled+=v;ub.push(o)}}}catch(e){}});
+ const onPO=sku=>{let q=0,eta=null;(S.pos||[]).filter(p=>p.status!=='Draft'&&poOpen(p)).forEach(p=>p.lines.forEach(l=>{if(l.sku!==sku)return;const left=(+l.qty||0)-(+l.received||0);if(left>0){q+=left;if(p.exp&&(!eta||p.exp<eta))eta=p.exp}}));return{q,eta}};
+ const by={};wait.forEach(o=>o.lines.forEach(l=>{const r=rem(l);if(r<=0)return;const b=by[l.sku]=by[l.sku]||{sku:l.sku,units:0,val:0,orders:new Set()};b.units+=r;b.val+=r*(+l.price||0);b.orders.add(o.id)}));
+ const parts=Object.values(by).map(b=>{const it=item(b.sku);const have=Math.max(0,avail(it));const po=onPO(b.sku);return{...b,name:(it&&(it.name||it.desc))||b.sku,have,po:po.q,eta:po.eta,short:Math.max(0,b.units-have-po.q)}}).sort((a,b)=>b.val-a.val);
+ return{ready,wait,readyV:sum(ready,val),waitV:sum(wait,val),unbilled,ub,parts}}
+function mmPipeHtml(){const P=mmPipe(),D=mmData();const owed=sum(D.open,bkBal);const segs=[['Waiting on parts',P.waitV,'#f59e0b'],['Ready to ship',P.readyV,'#0ea5c6'],['Shipped, not invoiced',P.unbilled,'#8b5cf6'],['Invoiced, not paid',owed,'#16a34a']];
+ const tot=sum(segs,s=>s[1]);if(!(tot>0))return '';
+ const bar=`<div style="display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line,#e5e7eb)" role="img" aria-label="Pipeline">${segs.filter(s=>s[1]>0).map(s=>`<div title="${s[0]}: ${$m(s[1])}" style="width:${Math.max(1.5,s[1]/tot*100)}%;background:${s[2]}"></div>`).join('')}</div>`;
+ const cards=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px">${segs.map(([l,v,c],k)=>`<div style="border-left:4px solid ${c};padding:4px 10px"><div class="sm muted">${l}</div><div style="font-weight:700;font-size:20px">${$c(v)}</div><div class="sm muted">${k===0?`${P.wait.length} order${P.wait.length===1?'':'s'}`:k===1?`${P.ready.length} order${P.ready.length===1?'':'s'} · <a class="link" href="#/sales">ship them</a>`:k===2?(P.ub.length?`${P.ub.length} order${P.ub.length===1?'':'s'} · <a class="link" href="#/finance">invoice them</a>`:'nothing waiting'):`${D.open.length} invoice${D.open.length===1?'':'s'}`}</div></div>`).join('')}</div>`;
+ const rows=P.parts.slice(0,5).map(p=>`<tr><td><b>${esc(p.name)}</b><div class="sm muted">${p.orders.size} order${p.orders.size===1?'':'s'}</div></td><td class="n">${p.units}</td><td class="n">${p.have}</td><td class="n">${p.po?`${p.po}${p.eta?`<div class="sm muted">due ${fds(p.eta)}</div>`:''}`:'–'}</td><td class="n">${p.short?`<b style="color:var(--alert)">${p.short}</b>`:'<span style="color:var(--ok)">covered</span>'}</td><td class="n"><b>${$m(p.val)}</b></td></tr>`).join('');
+ return `<div style="margin-top:18px"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px"><div class="sm" style="font-weight:600">Pipeline: money on the way</div><div style="font-weight:700">${$c(tot)}</div><div class="sm muted">orders not shipped + shipped not invoiced + invoices not paid</div></div>${bar}${cards}
+ ${rows?`<div class="sm" style="font-weight:600;margin:16px 0 6px">What unlocks the orders waiting on parts</div><div class="tbl-wrap"><table><thead><tr><th>Part</th><th class="n">Still to ship</th><th class="n">On hand</th><th class="n">On order</th><th class="n">Not covered</th><th class="n">Worth</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}</div>`}
+const _mmBandP=mmBand;mmBand=function(){const h=_mmBandP();if(!h)return h;let p='';try{p=mmPipeHtml()}catch(e){}const k=h.lastIndexOf('</div></section>');return k<0?h:h.slice(0,k)+p+h.slice(k)};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
