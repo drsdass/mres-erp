@@ -8218,6 +8218,8 @@ const _mwCardsSw=mwCards;mwCards=function(){const C=_mwCardsSw.apply(this,argume
 const _navSw=navCounts;navCounts=function(){const c=_navSw.apply(this,arguments);try{const n=swPending().length;if(n)c.flow=(c.flow||0)+n}catch(e){}return c};
 /* "Slip printed" chip on the sales orders list */
 if(VIEWS.sales){const _vSalesSw=VIEWS.sales;VIEWS.sales=function(){let h=_vSalesSw.apply(this,arguments);try{(S.orders||[]).forEach(o=>{const s=(o.slips||[]).slice(-1)[0];if(!s)return;const tag=`<tr class="click" data-href="${oHref(o)}"><td>`;h=h.split(tag).join(tag+`<span class="chip plain" title="Packing slip by ${esc(s.by||'')} ${esc(fd(s.at.slice(0,10)))}" style="margin-bottom:3px">${ic('box',12)} Slip ${esc(fds(s.at.slice(0,10)))}</span><br>`)})}catch(e){}return h}}
+/* the Activity log in the account menu (top right), since it isn't in the sidebar */
+{const _umAct=A.usermenu;A.usermenu=d=>{_umAct(d);const dd=$('#dd');if(dd&&!dd.querySelector('[data-act-log]'))dd.insertAdjacentHTML('afterbegin',`<a class="item" data-act-log href="#/activity" onclick="setTimeout(()=>{try{closeDD()}catch(e){}},0)">${ic('shield',15)} Activity log</a>`)}}
 
 </script>
 <script>/* secure.js */
