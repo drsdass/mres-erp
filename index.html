@@ -8264,7 +8264,22 @@ A['sh-item']=d=>{closeModal();location.hash='#/items/'+encodeURIComponent(d.sku)
    while the ERP still said "waiting on parts") */
 function shAddShipBtn(){try{const m=location.hash.match(/^#\/sales\/(.+)$/);if(!m)return;const o=byId(S.orders,decodeURIComponent(m[1]));if(!o||!(o.lines||[]).some(l=>rem(l)>0))return;const v=$('#view');if(!v||v.querySelector('[data-action="ship"]'))return;
  const sl=v.querySelector('[data-action="slip"]');if(!sl)return;sl.insertAdjacentHTML('beforebegin',btn(ic('truck',15)+' Ship','ship',{id:o.id},'')+' ')}catch(e){}}
-const _renderSh=render;render=function(){const r=_renderSh.apply(this,arguments);setTimeout(shAddShipBtn,0);setTimeout(shAddShipBtn,250);return r};
+/* added the moment the page is drawn (before the screen paints), so buttons don't jump */
+{let busy=false;const mo=new MutationObserver(()=>{if(busy)return;busy=true;try{shAddShipBtn()}finally{busy=false}});const go=()=>{const v=document.getElementById('view');if(v)mo.observe(v,{childList:true,subtree:true});else setTimeout(go,200)};go()}
+
+</script>
+<script>/* meselect.js */
+/* meselect.js: "who" dropdowns start on whoever is signed in.
+   Any person picker (Shipped by, Received by, Packed by, Owner, Assigned to, Sales rep…) that hasn't been set to someone
+   on purpose now shows you instead of the first name in the list. Only in forms (pop-ups); a choice already saved on a
+   record, an 'Unassigned' default and list filters are never changed. */
+const ME_FIELDS=/^(by|who|owner|assignee|assigned|assign|rep|user|person|packedby|shippedby|receivedby|pickedby|countedby|requestedby|buyer|handler)$/i;
+function meFix(root){try{const me=USER&&USER.name;if(!me||!root)return;root.querySelectorAll('select').forEach(s=>{if(s.dataset.meDone)return;s.dataset.meDone='1';
+ const opts=[...s.options];const mine=opts.find(o=>o.value===me||o.textContent.trim()===me);if(!mine)return;const name=String(s.name||s.dataset.k||'').replace(/[^a-z]/gi,'');
+ const people=typeof TEAM!=='undefined'&&Array.isArray(TEAM)?opts.filter(o=>TEAM.includes(o.value)||TEAM.includes(o.textContent.trim())).length:0;
+ const isPicker=ME_FIELDS.test(name)||(people>=2&&people>=opts.filter(o=>o.value).length-1);if(!isPicker)return;
+ const explicit=opts.some(o=>o.hasAttribute('selected'));if(explicit)return;const cur=opts[s.selectedIndex];const curIsPerson=cur&&typeof TEAM!=='undefined'&&(TEAM.includes(cur.value)||TEAM.includes(cur.textContent.trim()));if(curIsPerson&&s.selectedIndex===0)s.value=mine.value})}catch(e){}}
+{const mo=new MutationObserver(ms=>{ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)meFix(n.tagName==='SELECT'?n.parentNode:n)}))});const go=()=>{['modal-root'].forEach(id=>{const el=document.getElementById(id);if(el)mo.observe(el,{childList:true,subtree:true})});if(!document.getElementById('modal-root'))setTimeout(go,200)};go()}
 
 </script>
 <script>/* secure.js */
