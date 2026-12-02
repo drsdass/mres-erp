@@ -8114,6 +8114,30 @@ const _bankViewBd=bankingView;bankingView=function(E){if(!bdAuto)setTimeout(bdAu
  const k=h.indexOf('<h3>Bank lines</h3>');const s=k<0?-1:h.lastIndexOf('<section',k);if(s>=0)h=h.slice(0,s)+note+h.slice(s)}}catch(e){console.warn('dedupe view',e)}return h};
 
 </script>
+<script>/* slipcheck.js */
+/* slipcheck.js: a packing slip doesn't go out half-filled.
+   Before printing or downloading, the ERP checks the order for a real ship-to address (street and city) and, once it's
+   shipping, the carrier and tracking number. Anything missing can be filled in right there; it's saved on the order,
+   so the label, invoice and emails get it too. "Print anyway" is always there. */
+function scMissing(o,mode){const m=[];const addr=String(o.shipTo||'');if(!(/\d/.test(addr)&&addr.replace(/\s/g,'').length>12))m.push('addr');
+ const sh=(S.shipments||[]).filter(s=>s.order===o.id||s.so===o.id).slice(-1)[0]||{};const shipping=mode==='ship'||!!sh.date||o.status==='Shipped';
+ if(shipping&&!(sh.carrier||o.shipMethod))m.push('method');if(shipping&&!(sh.tracking||o.tracking)&&!/pick ?up|will call|deliver(ed)? by us|our truck/i.test(sh.carrier||o.shipMethod||''))m.push('track');return {m,sh}}
+function scGate(kind,d){const o=byId(S.orders,d.id);if(!o)return true;if(d.ok)return true;const {m,sh}=scMissing(o,d.mode);if(!m.length)return true;
+ const methods=['UPS','FedEx','TForce Freight','USPS','DHL','Customer pickup','Delivered by us'];const cur=sh.carrier||o.shipMethod||'';
+ modal('Before this slip goes out',`<p style="margin-top:0">The packing slip for <b>${esc(oLabel(o))}</b> (${esc(aname(o.acct))}${o.cpo?`, PO ${esc(o.cpo)}`:''}) is missing:</p>
+ <div class="fg">${m.includes('addr')?fld('Ship-to address',`<textarea class="input" name="shipTo" rows="3" placeholder="Site or company name&#10;Street address&#10;City, State ZIP">${esc(o.shipTo||'')}</textarea>`,true):''}
+ ${m.includes('method')?fld('Ship method',`<input class="input" name="method" list="sc-methods" value="${esc(cur)}" placeholder="e.g. UPS Ground"><datalist id="sc-methods">${methods.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`):''}
+ ${m.includes('track')?fld('Tracking #',inp('track',sh.tracking||o.tracking||'','placeholder="From the carrier label"')):''}</div>
+ <p class="sm muted" style="margin-bottom:0">Saved on the order, so the label, invoice and customer emails use it too.</p>`,
+ {label:'Save and continue',foot:`${btn('Print anyway','sc-anyway',{id:d.id,mode:d.mode||'',kind},'ghost')}`,submit:v=>{
+  if(m.includes('addr')){const a=String(v.shipTo||'').trim();if(!(/\d/.test(a)&&a.length>12))return fail('Add the street address and city.');o.shipTo=a}
+  if(v.method){o.shipMethod=v.method.trim();if(sh&&sh.date)sh.carrier=sh.carrier||o.shipMethod}if(v.track){o.tracking=v.track.trim();if(sh&&sh.date)sh.tracking=sh.tracking||o.tracking}
+  log(`Completed shipping details on ${oLabel(o)} before the packing slip`);save();setTimeout(()=>A[kind]({id:d.id,mode:d.mode,ok:1}),80)}});return false}
+const _slipSc=A['slip'],_slipSaveSc=A['slip-save'];
+A['slip']=d=>{if(scGate('slip',d))return _slipSc(d)};A['slip-save']=d=>{if(scGate('slip-save',d))return _slipSaveSc(d)};
+A['sc-anyway']=d=>{closeModal();A[d.kind]({id:d.id,mode:d.mode||undefined,ok:1})};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
