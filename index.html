@@ -8238,6 +8238,28 @@ const _renderSo=render;render=function(){try{if(S&&(S.orders||[]).some(o=>!o.so&
 if(typeof ssApply==='function'){const _ssApplySo=ssApply;ssApply=function(){const keep=new Map((S.orders||[]).filter(o=>o.so).map(o=>[o.id,o.so]));const r=_ssApplySo.apply(this,arguments);(S.orders||[]).forEach(o=>{if(!o.so&&keep.has(o.id))o.so=keep.get(o.id)});return r}}
 
 </script>
+<script>/* shiphelp.js */
+/* shiphelp.js: when the ERP says there isn't enough on hand to ship.
+   Instead of a dead end, it shows where the stock is: vendor POs for that part not yet received (receive them),
+   other parts that look like the same thing and have stock (merge them), or, when it already went out the door,
+   "Count it and ship": a stock adjustment for the missing units (noted in the log) and the shipment goes through. */
+function shSimilar(sku){const a=item(sku)||{};const words=s=>new Set(String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>=4));const W=new Set([...words(a.sku),...words(a.desc),...words(a.name)]);
+ return (S.items||[]).filter(i=>i.sku!==sku&&(+i.onhand||0)>0).map(i=>{const w=[...words(i.sku),...words(i.desc),...words(i.name)];const n=w.filter(x=>W.has(x)).length;return {i,n}}).filter(x=>x.n>=1).sort((p,q)=>q.n-p.n).slice(0,3).map(x=>x.i)}
+function shOpenPOs(sku){return (S.pos||[]).filter(p=>poOpen(p)&&(p.lines||[]).some(l=>l.sku===sku&&(+l.qty||0)>(+l.received||0))).map(p=>{const l=p.lines.find(l=>l.sku===sku);return {p,left:(+l.qty||0)-(+l.received||0)}})}
+const _shipSh=M.ship;M.ship=id=>{_shipSh(id);const o=byId(S.orders,id);const sub=onSubmit;if(!o||!sub)return;
+ onSubmit=(d,f)=>{const short=o.lines.map((l,i)=>{if(d['q'+i]==null)return null;const q=Math.min(rem(l),Math.max(0,+d['q'+i]||0));const it=item(l.sku);return q>(+it.onhand||0)?{l,i,q,have:+it.onhand||0,need:q-(+it.onhand||0)}:null}).filter(Boolean);
+  if(!short.length||d._ok)return sub(d,f);ui.shipPend={id,d};
+  modal('Not enough on hand to ship',`<p style="margin-top:0">The ERP thinks there isn’t enough stock for ${esc(oLabel(o))}${o.cpo?` (PO ${esc(o.cpo)})`:''}. Usually stock came in but wasn’t received in the ERP, or it was received under a different part name.</p>
+  ${short.map(s=>{const pos=shOpenPOs(s.l.sku),sim=shSimilar(s.l.sku);return `<div class="panel" style="margin:0 0 10px;padding:10px 14px"><b>${esc(s.l.sku)}</b>: shipping ${num(s.q)}, on hand ${num(s.have)}, short <b>${num(s.need)}</b>
+   ${pos.length?`<div class="sm" style="margin-top:6px">Ordered from a vendor and not received yet:</div>${pos.map(x=>`<div style="margin-top:4px">${btn(`Receive on ${esc(x.p.id)} (${esc(vend(x.p.vendor).name)}, ${num(x.left)} still to come)`,'sh-recv',{po:x.p.id},'sm')}</div>`).join('')}`:''}
+   ${sim.length?`<div class="sm" style="margin-top:6px">Similar parts that do have stock (maybe the same part under another name):</div>${sim.map(i=>`<div class="sm" style="margin-top:4px">• <b>${esc(i.sku)}</b> ${esc(i.desc||'')}: ${num(i.onhand)} on hand. ${btn('Open it to merge','sh-item',{sku:i.sku},'sm ghost')}</div>`).join('')}`:''}</div>`}).join('')}
+  <p class="sm muted">Already shipped and just not entered? <b>Count it and ship</b> adds the missing ${short.length===1?'units':'units'} as a stock adjustment (shown under Pick, ship and receive → Adjustments and in the Activity log) and records the shipment, so the invoice can go out.</p>`,
+  {label:'Count it and ship',submit:()=>{short.forEach(s=>{const it=item(s.l.sku);it.onhand=(+it.onhand||0)+s.need;(S.adjustments=S.adjustments||[]).push({date:TODAY,sku:s.l.sku,qty:s.need,reason:'Received, not entered',by:USER.name,note:`Added when shipping ${oLabel(o)}`});log(`Added ${num(s.need)} × ${s.l.sku} to stock (received but not entered) to ship ${oLabel(o)}`)});
+   save();const P=ui.shipPend;ui.shipPend=null;setTimeout(()=>{M.ship(P.id);const f2=$('#mform');if(!f2)return;Object.entries(P.d).forEach(([k,v])=>{const el=f2.querySelector(`[name="${k}"]`);if(el)el.value=v});f2.requestSubmit?f2.requestSubmit():f2.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))},60)}});return false}};
+A['sh-recv']=d=>{closeModal();setTimeout(()=>{M.receive(d.po);toast('Receive what came in, then click Ship on the order again.')},40)};
+A['sh-item']=d=>{closeModal();location.hash='#/items/'+encodeURIComponent(d.sku)};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
