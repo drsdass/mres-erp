@@ -1304,7 +1304,7 @@ const acctOpts=sel=>S.gl.coa.filter(a=>a.active||a.no===sel).map(a=>opt(a.no,`${
 /* every operational record posts itself; nothing here is typed twice */
 function ledger(){const st=S.gl.start,E=[],iss=[];
  const add=e=>{e.lines=e.lines.filter(l=>Math.abs(l.dr||0)>0.004||Math.abs(l.cr||0)>0.004).map(l=>({acct:l.acct,dr:r2(l.dr),cr:r2(l.cr),memo:l.memo||''}));if(e.lines.length&&e.date&&e.date>=st)E.push({auto:true,...e})};
- S.invoices.forEach(i=>{const o=byId(S.orders,i.ref);const fr=o?Math.min(o.freight||0,i.amount):0;
+ S.invoices.forEach(i=>{const o=byId(S.orders,i.ref);const fr=i.freight!=null?Math.min(+i.freight||0,i.amount):o?Math.min(o.freight||0,i.amount):0;
   add({id:'INV:'+i.id,date:i.issued,src:'Invoice',ref:i.missing?`${o?oLabel(o):i.ref}, invoice number missing`:`Invoice ${i.id}`,memo:`${aname(i.acct)}${o?', '+oLabel(o):''}`,link:{t:'order',id:i.ref},lines:[{acct:'1100',dr:i.amount},{acct:'4000',cr:i.amount-fr},{acct:'4100',cr:fr}]});
   if(o){const ls=o.lines.map(l=>({sku:l.sku,q:i.fromWb?l.qty:(l.shipped||0),c:l.cost||0}));const cg=sum(ls,l=>l.q*l.c);
    if(ls.some(l=>l.q&&!l.c))iss.push({t:`${oLabel(o)} has a line with no cost, so cost of goods sold is understated`,go:oHref(o)});
@@ -2991,7 +2991,7 @@ function ssPlan(rows){const P=ssPrep(rows);const raw={items:[['SKU','PART NAME',
   const ch=[];const cmp=(f,a,b,lab)=>{if(String(a??'')!==String(b??'')&&b!=null&&b!=='')ch.push({f:lab,from:a??'blank',to:b,k:f})};
   const RANK=['New','Waiting on parts','Partially shipped','Shipped','Invoiced','Completed'];if(RANK.indexOf(n.status)>RANK.indexOf(ex.status))cmp('status',ex.status,n.status,'Status');cmp('so',ex.so,n.so,'SO #');cmp('endPo',ex.endPo,n.endPo,'End customer PO');cmp('expected',ex.expected,n.expected,'Expected');cmp('tracking',ex.tracking,n.tracking,'Tracking');cmp('shipMethod',ex.shipMethod,n.shipMethod,'Ship method');cmp('shipTo',ex.shipTo,n.shipTo,'Deliver to');cmp('lead',ex.lead,n.lead,'Lead time');
   if(invs.length)cmp('invoice',ex.invoice,invs.join(', '),'Invoice #');
-  const l0=ex.lines[0]||{},nl=n.lines[0];if(+l0.shipped!==+nl.shipped)ch.push({f:'Delivered',from:l0.shipped??0,to:nl.shipped,k:'shipped'});if(+l0.qty!==+nl.qty&&nl.qty)ch.push({f:'Quantity',from:l0.qty,to:nl.qty,k:'qty'});if(+l0.price!==+nl.price&&nl.price)ch.push({f:'Price',from:l0.price,to:nl.price,k:'price'});
+  const l0=ex.lines[0]||{},nl=n.lines[0];if((+nl.shipped||0)>(+l0.shipped||0))ch.push({f:'Delivered',from:l0.shipped??0,to:nl.shipped,k:'shipped'});if(+l0.qty!==+nl.qty&&nl.qty)ch.push({f:'Quantity',from:l0.qty,to:nl.qty,k:'qty'});if(+l0.price!==+nl.price&&nl.price)ch.push({f:'Price',from:l0.price,to:nl.price,k:'price'});
   const newNotes=(n.notes||[]).filter(t=>!(ex.notes||[]).some(x=>String(x.text||x).trim()===t));if(newNotes.length)ch.push({f:'Notes',from:'',to:newNotes.join(' / '),k:'notes'});
   if(ch.length)plan.upd.push({...item,ch});else plan.same++});
  plan.dupes=[];plan.add=plan.add.filter(x=>{if(x.n.so)return true;const twin=[...plan.add,...plan.upd].find(y=>y!==x&&y.n.so&&y.n.cpo===x.n.cpo&&y.sku===x.sku&&+y.n.lines[0].qty===+x.n.lines[0].qty);const inErp=S.orders.find(o=>o.so&&o.cpo===x.n.cpo&&o.lines[0]&&o.lines[0].sku===x.sku&&+o.lines[0].qty===+x.n.lines[0].qty);if(twin||inErp){plan.dupes.push(x);return false}return true});
@@ -8540,6 +8540,36 @@ if(VIEWS.mywork){const _mwCv=VIEWS.mywork;VIEWS.mywork=function(){let h=_mwCv.ap
 if(VIEWS.purchasing){const _puCv=VIEWS.purchasing;VIEWS.purchasing=function(){let h=_puCv.apply(this,arguments);return h.replace('<div class="actions">','<div class="actions">'+btn(ic('box',16)+' Can we fill our orders?','cv-go',{},'primary'))}}
 const _partCv=M.part;M.part=sku=>{_partCv(sku);const b=$('#mform .mbody');if(!b||!item(sku))return;const P=cvPart(sku);if(!P.demand)return;b.insertAdjacentHTML('afterbegin',`<div class="note" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;${P.short?'background:var(--alert-soft)':''}"><span>${P.short?`<b>${P.short} short</b> for open orders`:`<b>Covered:</b> ${P.demand} needed, ${P.have} in stock + ${P.onPO} on order`}</span>${btn('See which orders','cv-go',{sku,q:P.name},'sm')}</div>`)};
 if(typeof HELP_GUIDE!=='undefined')HELP_GUIDE.unshift(['Can we fill our orders? (enough parts, pumps short)','enough parts pumps bushings short shortage covered stock on order po fill orders how many order more','**My work → Can we fill our orders?** (also on Purchasing, and in any part’s window: **See which orders**). Type the part, e.g. *pump*. Each part shows a red **short** or green **Covered**, two bars (what orders need vs. what we’ll have: in stock + on order), and every order oldest first with **what covers it** (stock, or which vendor PO and its due date) and when it can ship. Orders are filled oldest first, so the newest orders are the ones that come up short. Short? Click **Draft a PO for N**, then review and send it in Purchasing.']);
+
+</script>
+<script>/* invfreight.js */
+/* invfreight.js: add or change freight on invoices already sent, then email the revised invoice.
+   The invoice keeps its number; its total, the books (freight income 4100), the PDF and the Stripe pay link follow. */
+function ifBase(i){const fr=+i.freight||0;return r2((+i.amount||0)-fr)}
+function ifSet(i,fr){fr=r2(Math.max(0,+fr||0));const was=r2(+i.freight||0);if(Math.abs(fr-was)<0.005)return false;const wasAmt=i.amount;
+ i.amount=r2(ifBase(i)+fr);i.freight=fr;i.revised={on:TODAY,by:USER.name,from:wasAmt,freightFrom:was,emailed:false};delete i.payLink;
+ const o=byId(S.orders,i.ref);if(o&&fr>0)o.freightBilled=true;
+ log(`Freight on invoice ${i.id} ${was?`changed from ${$m(was)} to`:'set to'} ${$m(fr)}`,[{f:`Invoice ${i.id} freight`,from:$m(was),to:$m(fr)},{f:`Invoice ${i.id} total`,from:$m(wasAmt),to:$m(i.amount)}]);return true}
+const ifToday=()=>(S.invoices||[]).filter(i=>!i.voided&&(i.issued===TODAY||i.sentOn===TODAY)&&bkBal(i)>0.004);
+M.freight=(ids)=>{const L=(ids&&ids.length?ids.map(id=>byId(S.invoices,id)).filter(Boolean):ifToday());if(!L.length)return toast('No unpaid invoices from today.');
+ modal(L.length>1?'Add freight to invoices':`Freight on invoice ${L[0].id}`,`<p class="sm muted" style="margin-top:0">Enter the freight for each invoice. The invoice keeps its number; its total, the books and the pay link update. Then email the revised copy.</p>
+ <div class="tbl-wrap"><table class="lines"><thead><tr><th>Invoice</th><th>Customer</th><th class="n">Before freight</th><th class="n" style="width:140px">Freight</th><th class="n">New total</th></tr></thead><tbody>${L.map(i=>`<tr><td><b>${esc(i.id)}</b><div class="sm muted">${esc(oLabel(byId(S.orders,i.ref)||{}))}${i.sentOn?' · emailed '+fds(i.sentOn):''}</div></td><td>${esc(aname(i.acct))}</td><td class="n">${$m(ifBase(i))}</td><td class="n"><input class="input" type="number" step="0.01" min="0" data-iffr="${esc(i.id)}" value="${i.freight?r2(i.freight).toFixed(2):''}" placeholder="0.00"></td><td class="n" id="if-t-${esc(i.id)}">${$m(i.amount)}</td></tr>`).join('')}</tbody></table></div>
+ <label class="check-inline" style="margin-top:10px"><input type="checkbox" name="email" checked> Then email each revised invoice (you review each email before it sends)</label>`,
+ {wide:true,label:'Save freight',submit:(d,f)=>{const changed=[];$$('[data-iffr]',f).forEach(x=>{const i=byId(S.invoices,x.dataset.iffr);if(i&&x.value!==''&&ifSet(i,x.value))changed.push(i.id)});save();
+  if(!changed.length){toast('No freight changed.');return}toast(`Freight added to ${changed.length} invoice${changed.length===1?'':'s'}`);
+  if(f.querySelector('[name=email]').checked){ui.ifQueue=changed.slice();setTimeout(ifNext,300)}else rerender()}})};
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.iffr===undefined)return;const i=byId(S.invoices,t.dataset.iffr);const c=document.getElementById('if-t-'+t.dataset.iffr);if(i&&c)c.textContent=$m(r2(ifBase(i)+(+t.value||0)))});
+/* email the revised invoices one after another */
+function ifNext(){const q=ui.ifQueue||[];const id=q.shift();if(!id){ui.ifQueue=null;rerender();return}ui.ifRev=id;A['inv-email']({id})}
+if(typeof cpOpen==='function'){const _cpIf=cpOpen;cpOpen=function(o){try{const id=ui.ifRev;const i=id&&byId(S.invoices,id);if(i&&i.revised&&o&&typeof o.subject==='string'&&o.subject.indexOf('Invoice '+i.id)===0){ui.ifRev=null;
+  o.subject='Revised '+o.subject.charAt(0).toLowerCase()+o.subject.slice(1);
+  if(typeof o.body==='string')o.body=o.body.replace(`Attached is invoice ${i.id}`,`Attached is a revised invoice ${i.id}. It now includes ${$m(i.freight||0)} freight and replaces the copy we sent ${i.sentOn===TODAY?'earlier today':i.sentOn?'on '+fd(i.sentOn):'earlier'}. The total is`).replace(/The total is( for [^,]*)?, /,'The total is ');
+  const sent=o.onSent;o.onSent=function(){const r=sent&&sent.apply(this,arguments);i.revised.emailed=TODAY;save();if(ui.ifQueue&&ui.ifQueue.length)setTimeout(ifNext,400);else ui.ifQueue=null;return r}}}catch(e){}return _cpIf.apply(this,arguments)}}
+A['if-open']=d=>M.freight(d.id?[d.id]:null);
+/* entry points: Receivables header and each unpaid row */
+if(VIEWS.finance){const _finIf=VIEWS.finance;VIEWS.finance=function(){let h=_finIf.apply(this,arguments);try{
+ (S.invoices||[]).forEach(i=>{if(i.voided||!(bkBal(i)>0.004))return;const b=btn('Void','bc-void',{id:i.id},'sm ghost');if(h.includes(b))h=h.split(b).join(btn('Freight','if-open',{id:i.id},'sm ghost')+' '+b)});
+ const n=ifToday().length;if(n&&isOwner()){const k=h.indexOf('<div class="tabs');const bar=`<div class="note mb" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${n} unpaid invoice${n===1?'':'s'} from today.</span>${btn(ic('truck',14)+' Add freight to today’s invoices','if-open',{},'primary sm')}</div>`;h=k>=0?h.slice(0,k)+bar+h.slice(k):bar+h}}catch(e){}return h}}
 
 </script>
 <script>/* secure.js */
