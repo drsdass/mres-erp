@@ -8222,6 +8222,22 @@ if(VIEWS.sales){const _vSalesSw=VIEWS.sales;VIEWS.sales=function(){let h=_vSales
 {const _umAct=A.usermenu;A.usermenu=d=>{_umAct(d);const dd=$('#dd');if(dd&&!dd.querySelector('[data-act-log]'))dd.insertAdjacentHTML('afterbegin',`<a class="item" data-act-log href="#/activity" onclick="setTimeout(()=>{try{closeDD()}catch(e){}},0)">${ic('shield',15)} Activity log</a>`)}}
 
 </script>
+<script>/* soauto.js */
+/* soauto.js: every order gets an SO number.
+   Orders without one (customer POs read from email or PDF, sheet rows with no SO yet) get the next number in your
+   series automatically: the year + a 4-digit count (20261035, 20261036, …), oldest order first. The order keeps its
+   link and history; only the SO number is filled in. A number typed in later (Edit SO, or the Google Sheet) still wins. */
+function soNext(year){const y=String(year||new Date().getFullYear());let mx=0;(S.orders||[]).forEach(o=>{const m=String(o.so||'').match(/^(\d{4})(\d{3,5})$/);if(m&&m[1]===y)mx=Math.max(mx,+m[2])});return y+String(mx+1).padStart(4,'0')}
+function soAuto(){if(!S||!Array.isArray(S.orders))return 0;const need=S.orders.filter(o=>!o.so&&!o.demo&&!/cancel/i.test(o.status||'')).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.id).localeCompare(String(b.id)));
+ need.forEach(o=>{o.so=soNext(String(o.date||TODAY).slice(0,4));o.soAuto=TODAY;if(Array.isArray(o.flags))o.flags=o.flags.filter(f=>!/No SO/i.test(String(f.t||f)));log(`Gave ${o.cpo?'PO '+o.cpo:o.id} the next SO number: ${o.so}`)});
+ if(need.length)save();return need.length}
+/* run when the ERP opens, and whenever orders change */
+const _boot2So=boot2;boot2=function(){const r=_boot2So.apply(this,arguments);try{const n=soAuto();if(n)setTimeout(()=>toast(`${n} order${n===1?'':'s'} without an SO number got the next one${n===1?'':'s'} in order`),1200)}catch(e){}return r};
+const _renderSo=render;render=function(){try{if(S&&(S.orders||[]).some(o=>!o.so&&!o.demo&&!/cancel/i.test(o.status||'')))soAuto()}catch(e){}return _renderSo.apply(this,arguments)};
+/* a Google Sheet upload never blanks a number the ERP assigned */
+if(typeof ssApply==='function'){const _ssApplySo=ssApply;ssApply=function(){const keep=new Map((S.orders||[]).filter(o=>o.so).map(o=>[o.id,o.so]));const r=_ssApplySo.apply(this,arguments);(S.orders||[]).forEach(o=>{if(!o.so&&keep.has(o.id))o.so=keep.get(o.id)});return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
