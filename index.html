@@ -8301,6 +8301,28 @@ A['ap-move']=()=>{const to=apAcct();const L=apToMove();L.forEach(x=>{x.l.acct=to
 const _bankViewAp2=bankingView;bankingView=function(E){let h=_bankViewAp2.apply(this,arguments);try{const L=apToMove();if(L.length){const tot=L.reduce((s,x)=>s+Math.abs(x.b.amt),0);const note=`<div class="panel mb" style="padding:12px 14px;border-left:4px solid var(--warn,#d97706)"><b>${L.length} McMaster-Carr / Grainger purchase${L.length===1?' is':'s are'} in Other expenses</b> (${$m(tot)}). They’re parts for the pumps you sell, so they belong in cost of goods sold. ${btn('Move them to Assembly parts','ap-move',{},'sm primary')}</div>`;const k=h.indexOf('<h3>Bank lines</h3>');const s=k<0?-1:h.lastIndexOf('<section',k);if(s>=0)h=h.slice(0,s)+note+h.slice(s)}}catch(e){}return h};
 
 </script>
+<script>/* invto.js */
+/* invto.js: where each customer's invoices go, fixed.
+   WECS invoices always go to ap@wecs.com; Elemental's always go to marc.buck@elementalindustrialsupply.com.
+   That covers the invoice email, resends, the "ready to invoice" drafts, payment reminders and overdue follow-ups,
+   even when a PO from the customer names someone else. Add or change one in S.invTo (by customer name). */
+const INV_TO_DEFAULT={'wecs':'ap@wecs.com','elemental':'marc.buck@elementalindustrialsupply.com'};
+function invToMap(){S.invTo=S.invTo||{};Object.entries(INV_TO_DEFAULT).forEach(([k,v])=>{if(!S.invTo[k])S.invTo[k]=v});return S.invTo}
+function invToFor(acctId){const a=acct(acctId)||{};const n=String(a.name||'').toLowerCase();const m=invToMap();const k=Object.keys(m).find(k=>n.includes(k));return k?m[k]:''}
+function invToApply(){if(!S||!Array.isArray(S.accounts))return 0;let n=0;
+ (S.accounts||[]).forEach(a=>{const to=invToFor(a.id);if(to&&a.apEmail!==to){a.apEmail=to;n++}});
+ (S.orders||[]).forEach(o=>{const to=invToFor(o.acct);if(to&&o.apEmail!==to){o.apEmail=to;n++}});
+ Object.entries(S.invDrafts||{}).forEach(([oid,d])=>{const o=byId(S.orders,oid);const to=o&&invToFor(o.acct);if(to&&d.to!==to){d.to=to;n++}});
+ if(n)save();return n}
+const _boot2It=boot2;boot2=function(){const r=_boot2It.apply(this,arguments);try{invToApply()}catch(e){}return r};
+let itLast=0;const _renderIt=render;render=function(){try{if(Date.now()-itLast>3e4){itLast=Date.now();invToApply()}}catch(e){}return _renderIt.apply(this,arguments)};
+/* belt and braces at the moment of sending */
+if(typeof aiDraft==='function'){const _aiDraftIt=aiDraft;aiDraft=function(o){const d=_aiDraftIt.apply(this,arguments);try{const to=o&&invToFor(o.acct);if(d&&to)d.to=to}catch(e){}return d}}
+const _invEmailIt=A['inv-email'];A['inv-email']=async d=>{const i=byId(S.invoices,d.id);const to=i&&invToFor(i.acct);if(to){const a=acct(i.acct);if(a)a.apEmail=to;const o=byId(S.orders,i.ref);if(o)o.apEmail=to}return _invEmailIt(d)};
+const _rmEmailIt=rmEmail;rmEmail=function(a){return (a&&invToFor(a.id))||_rmEmailIt.apply(this,arguments)};
+if(typeof aiFresh==='function'){const _aiFreshIt=aiFresh;aiFresh=function(o){const d=_aiFreshIt.apply(this,arguments);try{const to=o&&invToFor(o.acct);if(d&&to)d.to=to}catch(e){}return d}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
