@@ -8064,6 +8064,17 @@ function qbPreview(){const {Q,P}=qbLast;const rows=P.map((r,k)=>{if(r.kind==='mi
 if(VIEWS.bankcheck){const _vBcQb=VIEWS.bankcheck;VIEWS.bankcheck=function(){const h=_vBcQb.apply(this,arguments);const box=`<section class="panel mb" style="padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div><b>Reconcile with QuickBooks</b><div class="sm muted">Upload QuickBooks’ invoices PDF: amounts, freight, discounts, dates and payments are matched to the ERP and the bank.</div></div><span class="grow"></span>${btn('Upload QuickBooks invoices','qbr-open',{},'primary')}</section>`;const k=h.indexOf('<section');return k>=0?h.slice(0,k)+box+h.slice(k):box+h}}
 
 </script>
+<script>/* scrollkeep.js */
+/* scrollkeep.js: the page stays where you are when the ERP refreshes itself.
+   Saves (new emails arriving, a teammate's change, the auto-save) redraw the page; the main view kept its place but
+   the inbox list and the email you're reading (their own scroll areas) jumped back to the top. Now every scrolled
+   area on the page keeps its position across a redraw, as long as you're still on the same screen. */
+function skKey(el,root){const p=[];let e=el;while(e&&e!==root&&p.length<8){const par=e.parentElement;if(!par)break;const cls=(e.className&&typeof e.className==='string'?e.className.trim().split(/\s+/)[0]:'');const sib=[...par.children].filter(x=>x.tagName===e.tagName&&(x.className&&typeof x.className==='string'?x.className.trim().split(/\s+/)[0]:'')===cls);p.unshift(e.tagName+(cls?'.'+cls:'')+(e.id?'#'+e.id:'')+':'+sib.indexOf(e));e=par}return p.join('>')}
+function skSnap(){const v=$('#view');if(!v)return null;const out={hash:location.hash,win:window.scrollY,view:v.scrollTop,els:[]};v.querySelectorAll('*').forEach(el=>{if(el.scrollTop>0&&el.scrollHeight>el.clientHeight+2)out.els.push({k:skKey(el,v),t:el.scrollTop})});return out}
+function skRestore(s){if(!s||s.hash!==location.hash)return;const v=$('#view');if(!v)return;if(s.els.length){const map={};v.querySelectorAll('*').forEach(el=>{if(el.scrollHeight>el.clientHeight+2){const k=skKey(el,v);if(!(k in map))map[k]=el}});s.els.forEach(x=>{const el=map[x.k];if(el&&Math.abs(el.scrollTop-x.t)>1)el.scrollTop=x.t})}if(s.view&&Math.abs(v.scrollTop-s.view)>1)v.scrollTop=s.view;if(s.win&&Math.abs(window.scrollY-s.win)>1)window.scrollTo(0,s.win)}
+const _renderSk=render;render=function(){const s=skSnap();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>skRestore(s));setTimeout(()=>skRestore(s),60)}catch(e){}return r};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
