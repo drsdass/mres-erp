@@ -8289,6 +8289,18 @@ function meFix(root){try{const me=USER&&USER.name;if(!me||!root)return;root.quer
 {const mo=new MutationObserver(ms=>{ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)meFix(n.tagName==='SELECT'?n.parentNode:n)}))});const go=()=>{['modal-root'].forEach(id=>{const el=document.getElementById(id);if(el)mo.observe(el,{childList:true,subtree:true})});if(!document.getElementById('modal-root'))setTimeout(go,200)};go()}
 
 </script>
+<script>/* assyparts.js */
+/* assyparts.js: McMaster-Carr and Grainger buys are parts that go into the pumps you sell, so they're cost of goods
+   sold, not overhead. A COGS account "Assembly parts and components" (5010) holds them, bank lines from those vendors
+   suggest it, and anything already booked to Other expenses can be moved there in one click. */
+const AP_RE=/mcmaster|grainger/i;
+function apAcct(){const a=(S.gl.coa||[]).find(x=>/assembly parts/i.test(x.name));if(a)return a.no;let n=5010;while((S.gl.coa||[]).some(x=>x.no===String(n)))n++;S.gl.coa.push({no:String(n),name:'Assembly parts and components',type:'Cost of goods sold',active:true});return String(n)}
+const _stSuggestAp=stSuggest;stSuggest=function(bl){if(bl&&bl.amt<0&&AP_RE.test(bl.desc||''))return {acct:apAcct(),label:'Parts for pumps'};return _stSuggestAp.apply(this,arguments)};
+function apToMove(){const to=apAcct();return (S.gl.bank||[]).filter(b=>b.entry&&AP_RE.test(b.desc||'')).map(b=>{const e=(S.gl.manual||[]).find(x=>x.id===b.entry);const l=e&&(e.lines||[]).find(x=>String(x.acct)==='6900');return l&&!locked(e.date)?{b,e,l}:null}).filter(Boolean)}
+A['ap-move']=()=>{const to=apAcct();const L=apToMove();L.forEach(x=>{x.l.acct=to});log(`Moved ${L.length} McMaster-Carr / Grainger purchase${L.length===1?'':'s'} from Other expenses to ${aLabel(to)}`);save();rerender();toast(`${L.length} purchase${L.length===1?'':'s'} moved to Assembly parts (cost of goods sold)`)};
+const _bankViewAp2=bankingView;bankingView=function(E){let h=_bankViewAp2.apply(this,arguments);try{const L=apToMove();if(L.length){const tot=L.reduce((s,x)=>s+Math.abs(x.b.amt),0);const note=`<div class="panel mb" style="padding:12px 14px;border-left:4px solid var(--warn,#d97706)"><b>${L.length} McMaster-Carr / Grainger purchase${L.length===1?' is':'s are'} in Other expenses</b> (${$m(tot)}). They’re parts for the pumps you sell, so they belong in cost of goods sold. ${btn('Move them to Assembly parts','ap-move',{},'sm primary')}</div>`;const k=h.indexOf('<h3>Bank lines</h3>');const s=k<0?-1:h.lastIndexOf('<section',k);if(s>=0)h=h.slice(0,s)+note+h.slice(s)}}catch(e){}return h};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
