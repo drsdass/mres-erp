@@ -8258,6 +8258,11 @@ const _shipSh=M.ship;M.ship=id=>{_shipSh(id);const o=byId(S.orders,id);const sub
    save();const P=ui.shipPend;ui.shipPend=null;setTimeout(()=>{M.ship(P.id);const f2=$('#mform');if(!f2)return;Object.entries(P.d).forEach(([k,v])=>{const el=f2.querySelector(`[name="${k}"]`);if(el)el.value=v});f2.requestSubmit?f2.requestSubmit():f2.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))},60)}});return false}};
 A['sh-recv']=d=>{closeModal();setTimeout(()=>{M.receive(d.po);toast('Receive what came in, then click Ship on the order again.')},40)};
 A['sh-item']=d=>{closeModal();location.hash='#/items/'+encodeURIComponent(d.sku)};
+/* a Ship button on every order that still has something to ship, whatever step it's on (orders that already went out
+   while the ERP still said "waiting on parts") */
+function shAddShipBtn(){try{const m=location.hash.match(/^#\/sales\/(.+)$/);if(!m)return;const o=byId(S.orders,decodeURIComponent(m[1]));if(!o||!(o.lines||[]).some(l=>rem(l)>0))return;const v=$('#view');if(!v||v.querySelector('[data-action="ship"]'))return;
+ const sl=v.querySelector('[data-action="slip"]');if(!sl)return;sl.insertAdjacentHTML('beforebegin',btn(ic('truck',15)+' Ship','ship',{id:o.id},'')+' ')}catch(e){}}
+const _renderSh=render;render=function(){const r=_renderSh.apply(this,arguments);setTimeout(shAddShipBtn,0);setTimeout(shAddShipBtn,250);return r};
 
 </script>
 <script>/* secure.js */
