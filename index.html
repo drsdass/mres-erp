@@ -8075,6 +8075,39 @@ function skRestore(s){if(!s||s.hash!==location.hash)return;const v=$('#view');if
 const _renderSk=render;render=function(){const s=skSnap();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>skRestore(s));setTimeout(()=>skRestore(s),60)}catch(e){}return r};
 
 </script>
+<script>/* bankdedupe.js */
+/* bankdedupe.js: one bank transaction, one bank line.
+   The same transaction can arrive three ways: the bank feed (Plaid), a downloaded activity file, and the monthly
+   statement. Statement lines are worded differently ("Purchase authorized on…" vs "PURCHASE AUTHORIZED ON… · McMaster-Carr"),
+   so the statement import added them again. Lines from different sources with the same amount, dates within 3 days
+   and a shared word or reference are the same transaction: keep one (the one already booked), carry over the
+   statement and feed links, and remove the copy, including its duplicate booking when both were booked the same way. */
+const bdSrc=b=>b.stmt?'stmt':b.plaid?'feed':'file';
+const bdToks=s=>new Set(String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>=4&&!/^(purchase|authorized|card|payment|recurring|online|transfer|from|mass|renewable|energy|business|checking)$/.test(w)));
+function bdAccts(b){const e=b.entry&&(S.gl.manual||[]).find(x=>x.id===b.entry);return e?(e.lines||[]).map(l=>String(l.acct)).filter(a=>a!=='1000').sort().join(','):b.match?'M:'+b.match:''}
+function bdPairs(){const L=(S.gl.bank||[]).slice().sort((a,b)=>a.date<b.date?-1:1);const used=new Set();const out=[];
+ L.forEach(a=>{if(used.has(a.id))return;const ta=bdToks(a.desc);const c=L.filter(b=>b!==a&&!used.has(b.id)&&bdSrc(b)!==bdSrc(a)&&Math.abs(b.amt-a.amt)<0.005&&Math.abs(dd(b.date)-dd(a.date))<=3&&[...bdToks(b.desc)].some(w=>ta.has(w))).sort((x,y)=>Math.abs(dd(x.date)-dd(a.date))-Math.abs(dd(y.date)-dd(a.date)))[0];
+  if(c){used.add(a.id);used.add(c.id);out.push([a,c])}});return out}
+function bdPlan(){return bdPairs().map(([a,b])=>{const bookA=a.status!=='Unmatched',bookB=b.status!=='Unmatched';const st=[a,b].find(x=>x.stmt)||a;
+ let keep,drop,conflict=false;if(bookA&&!bookB){keep=a;drop=b}else if(bookB&&!bookA){keep=b;drop=a}else if(!bookA&&!bookB){keep=st;drop=st===a?b:a}else{if(bdAccts(a)===bdAccts(b)){keep=st;drop=st===a?b:a}else conflict=true}
+ return {a,b,keep,drop,conflict}})}
+function bdApply(plan){let n=0,unbooked=0;plan.filter(p=>!p.conflict).forEach(({keep,drop})=>{
+ if(drop.entry){const e=(S.gl.manual||[]).find(x=>x.id===drop.entry);if(e&&locked(e.date))return;S.gl.manual=S.gl.manual.filter(x=>x.id!==drop.entry);unbooked++}
+ if(drop.match&&drop.match!==keep.match)delete S.gl.cleared[drop.match];
+ if(drop.stmt&&!keep.stmt){keep.stmt=drop.stmt;keep.acct4=drop.acct4}if(drop.plaid&&!keep.plaid)keep.plaid=drop.plaid;if(drop.bankAcct&&!keep.bankAcct)keep.bankAcct=drop.bankAcct;
+ S.gl.bank=S.gl.bank.filter(x=>x!==drop);n++});
+ if(n){log(`Removed ${n} duplicate bank line${n===1?'':'s'}${unbooked?` (and ${unbooked} duplicate booking${unbooked===1?'':'s'})`:''}`);save()}return {n,unbooked,conflicts:plan.filter(p=>p.conflict).length}}
+A['bd-run']=()=>{const r=bdApply(bdPlan());rerender();toast(r.n?`Removed ${r.n} duplicate bank line${r.n===1?'':'s'}${r.unbooked?`, including ${r.unbooked} booked twice`:''}.${r.conflicts?` ${r.conflicts} pair${r.conflicts===1?' was':'s were'} booked to different accounts: see the note above Bank lines.`:''}`:'No duplicates found.')};
+A['bd-keep']=d=>{const p=bdPlan().find(x=>x.conflict&&(x.a.id===d.keep||x.b.id===d.keep));if(!p)return;const keep=p.a.id===d.keep?p.a:p.b,drop=keep===p.a?p.b:p.a;bdApply([{keep,drop}]);rerender();toast('Duplicate removed')};
+/* after a statement upload, clean up straight away */
+const _stImportBd=stImport;stImport=async function(){const r=await _stImportBd.apply(this,arguments);try{const x=bdApply(bdPlan());if(x.n){rerender();setTimeout(()=>toast(`${x.n} statement line${x.n===1?' was':'s were'} already in Bank lines (from the bank feed or a download) and ${x.n===1?'was':'were'} merged, not added twice.${x.conflicts?` ${x.conflicts} need a look.`:''}`),900)}}catch(e){console.warn('dedupe',e)}return r};
+/* a note above Bank lines while duplicates exist */
+const _bankViewBd=bankingView;bankingView=function(E){let h=_bankViewBd.apply(this,arguments);try{const P=bdPlan();if(P.length){const ok=P.filter(p=>!p.conflict),cf=P.filter(p=>p.conflict);
+ const note=`<div class="panel mb" style="padding:12px 14px;border-left:4px solid var(--alert,#dc2626)">${ok.length?`<div><b>${ok.length} bank line${ok.length===1?' is':'s are'} in twice</b> (the statement and the bank feed or a download listed the same transaction${ok.some(p=>p.a.status!=='Unmatched'&&p.b.status!=='Unmatched')?', and some were booked twice':''}). ${btn(`Remove ${ok.length} duplicate${ok.length===1?'':'s'}`,'bd-run',{},'sm primary')}</div>`:''}
+ ${cf.map(p=>`<div class="sm" style="margin-top:8px">${fd(p.a.date)} · ${$m(p.a.amt)} is in twice and booked to two different accounts (${esc(bdAccts(p.a))} and ${esc(bdAccts(p.b))}). Keep: ${btn(esc(String(p.a.desc).slice(0,40)),'bd-keep',{keep:p.a.id},'sm ghost')} ${btn(esc(String(p.b.desc).slice(0,40)),'bd-keep',{keep:p.b.id},'sm ghost')}</div>`).join('')}</div>`;
+ const k=h.indexOf('<h3>Bank lines</h3>');const s=k<0?-1:h.lastIndexOf('<section',k);if(s>=0)h=h.slice(0,s)+note+h.slice(s)}}catch(e){console.warn('dedupe view',e)}return h};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
