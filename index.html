@@ -7716,8 +7716,19 @@ table[data-tbl="bank"] td:last-child select{width:100%}
 @media (max-width:1000px){table[data-tbl="bank"] th:nth-child(4),table[data-tbl="bank"] td:nth-child(4){display:none}table[data-tbl="bank"] th:nth-child(6),table[data-tbl="bank"] td:nth-child(6){width:38%}}
 /* every other books / bank-check / tax table: wrap text instead of running off the side */
 #view .tbl-wrap table{max-width:100%}
-#view .tbl-wrap td{overflow-wrap:anywhere}
+#view .tbl-wrap td{overflow-wrap:break-word}
 #view .tbl-wrap td select{max-width:100%}
+/* sales orders list: readable columns. Short values never wrap mid-word, the part gets room, less-used columns step aside on narrower screens */
+table[data-tbl="orders"]{font-size:13.5px}
+table[data-tbl="orders"] th{white-space:nowrap}
+table[data-tbl="orders"] td{white-space:nowrap;vertical-align:top}
+table[data-tbl="orders"] td:nth-child(7),table[data-tbl="orders"] td:nth-child(8){white-space:normal;overflow-wrap:normal;word-break:normal}
+table[data-tbl="orders"] td:nth-child(8){min-width:170px;max-width:280px}table[data-tbl="orders"] td:last-child .btn{padding:4px 10px;font-size:12.5px}
+table[data-tbl="orders"] td:nth-child(7){min-width:110px;max-width:170px}
+table[data-tbl="orders"] td:nth-child(1) .chip{white-space:nowrap}
+@media (max-width:2000px){table[data-tbl="orders"] th:nth-child(4),table[data-tbl="orders"] td:nth-child(4),table[data-tbl="orders"] th:nth-child(10),table[data-tbl="orders"] td:nth-child(10){display:none}}
+@media (max-width:1600px){table[data-tbl="orders"] th:nth-child(12),table[data-tbl="orders"] td:nth-child(12),table[data-tbl="orders"] th:nth-child(14),table[data-tbl="orders"] td:nth-child(14){display:none}}
+@media (max-width:1600px){table[data-tbl="orders"]{font-size:12.5px}table[data-tbl="orders"] td,table[data-tbl="orders"] th{padding-left:7px;padding-right:7px}table[data-tbl="orders"] th:nth-child(7),table[data-tbl="orders"] td:nth-child(7){display:none}}
 </style>`);
 
 </script>
