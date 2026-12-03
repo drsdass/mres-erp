@@ -5925,8 +5925,8 @@ const _acctViewBk=VIEWS.accounting;
 VIEWS.accounting=()=>{ensureGL();bkX();const cur=BK_TABS.includes(ui.tabs.acct)?ui.tabs.acct:'Overview';let h;
  if(['Money in','Money out','Move from QuickBooks'].includes(cur)){const [tb]=tabs('acct',BK_TABS);const E=ledger().E;
   const body=cur==='Money in'?bkInView(E):cur==='Money out'?bkOutView(E):bkQBView(E);
-  h=bkNote()+phead('Accounting','Our books: money in, money out, the bank, reports and tax, all from the ERP’s own records.',btn(ic('plus',15)+' Receive payment','bk-recv',{},'')+btn(ic('plus',15)+' Expense','bk-exp',{},'')+btn(ic('plus',16)+' Journal entry','je-new'))+tb+body}
- else{h=_acctViewBk();h=h.replace(/<p class="note">[\s\S]*?<\/p>/,bkNote());h=h.replace(btn(ic('plus',16)+' Journal entry','je-new'),btn(ic('plus',15)+' Receive payment','bk-recv',{},'')+btn(ic('plus',15)+' Expense','bk-exp',{},'')+btn(ic('plus',16)+' Journal entry','je-new'));
+  h=bkNote()+phead('Accounting','Our books: money in, money out, the bank, reports and tax, all from the ERP’s own records.',btn(ic('plus',15)+' Receive payment','bk-recv',{},'')+btn(ic('plus',15)+' Expense','bk-exp',{},'')+btn(ic('plus',15)+' Bill','bk-bill',{},'')+btn(ic('plus',16)+' Journal entry','je-new'))+tb+body}
+ else{h=_acctViewBk();h=h.replace(/<p class="note">[\s\S]*?<\/p>/,bkNote());h=h.replace(btn(ic('plus',16)+' Journal entry','je-new'),btn(ic('plus',15)+' Receive payment','bk-recv',{},'')+btn(ic('plus',15)+' Expense','bk-exp',{},'')+btn(ic('plus',15)+' Bill','bk-bill',{},'')+btn(ic('plus',16)+' Journal entry','je-new'));
   if(cur==='Overview')h=h.replace('Ready to replace QuickBooks?',S.gl.official?'Books health':'Ready to replace QuickBooks?');
   if(cur==='Settings'&&S.gl.qb)h=h.replace('Entries dated before the start date stay in QuickBooks. The recommended cutover is January 1, 2027, with 2026 kept in QuickBooks for taxes.',`Books start ${fd(S.gl.start)}. QuickBooks history is imported through ${fd(S.gl.qb.through)}; the ERP posts everything after that.`)}
  return h};
