@@ -8610,6 +8610,68 @@ if(typeof isOwner==='function'){const _addRen=()=>{document.querySelectorAll('[d
  new MutationObserver(_addRen).observe(document.body||document.documentElement,{childList:true,subtree:true})}
 
 </script>
+<script>/* invstrip.js */
+/* invstrip.js: every invoice on a sales order, with View PDF and Email again, on the order page. Anyone on the team can reopen a sent invoice. */
+function isList(o){return (S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided).sort((a,b)=>String(a.issued).localeCompare(String(b.issued)))}
+if(VIEWS.sales){const _vsIs=VIEWS.sales;VIEWS.sales=function(id){let h=_vsIs.apply(this,arguments);try{if(!id)return h;const o=byId(S.orders,id);if(!o)return h;const L=isList(o);if(!L.length)return h;
+ const box=`<section class="panel mb" id="is-box"><div class="ph"><h3>${ic('file',16)} Invoice${L.length>1?'s':''} on this order</h3></div><div class="pb"><div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Issued</th><th class="n">Amount</th><th>Status</th><th>Emailed</th><th></th></tr></thead><tbody>${L.map(i=>{const s=invStatus(i);return `<tr><td><b>${esc(i.id)}</b>${i.revised?' <span class="chip plain">revised</span>':''}</td><td>${fds(i.issued)}</td><td class="n">${$m(i.amount)}</td><td>${chip(s,s==='Overdue'?'alert':undefined)}</td><td class="sm">${i.sentOn?fds(i.sentOn):'<span class="muted">not yet</span>'}</td><td class="n nowrap">${btn(ic('file',14)+' View PDF','inv-pdf',{id:i.id},'sm')} ${bkBal(i)>0.004?btn(ic('mail',14)+(i.sentOn?' Email again':' Email'),'inv-email',{id:i.id},'sm'):''}</td></tr>`}).join('')}</tbody></table></div></div></section>`;
+ const a=h.indexOf('<div class="phead">'),b=a<0?-1:h.indexOf('<div class="actions">',a),c=b<0?-1:h.indexOf('</div></div>',b);return c>=0?h.slice(0,c+12)+box+h.slice(c+12):box+h}catch(e){return h}}}
+
+</script>
+<script>/* billmail.js */
+/* billmail.js: a vendor invoice that arrives by email becomes a bill in two clicks.
+   On any PDF attached to an email: "Enter as bill" reads the PDF (invoice #, dates, total, PO #), matches the vendor,
+   and opens the bill form already filled in. Owners also see vendor invoices waiting to be entered on My work. */
+const bmSeen=()=>(S.billMail=S.billMail||{});
+const bmNum=s=>+String(s).replace(/[$,\s]/g,'');
+function bmDate(s){if(!s)return '';let m=String(s).match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return `${y}-${String(m[1]).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`}
+ m=String(s).match(/(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];const d=new Date(s);return isNaN(d)?'':iso(d)}
+function bmParse(T){const all=T.join('\n');const near=(re,line)=>{for(let i=0;i<T.length;i++){const t=T[i];const m=t.match(re);if(m){const after=(m.index!=null?t.slice(m.index+m[0].length):'')+' '+(T[i+1]||'');return line?after:t}}return ''};
+ const DATE=/(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/;
+ const num=(()=>{const m=all.match(/invoice\s*(?:no\.?|number|num|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i)||all.match(/\binv(?:oice)?\s*#\s*([A-Z0-9\-]{3,})/i)||all.match(/\bbill\s*(?:no\.?|#)\s*[:#]?\s*([A-Z0-9\-]{3,})/i);return m?m[1]:''})();
+ const pick=re=>{const t=near(re,true);const m=t.match(DATE);return m?bmDate(m[1]):''};
+ const date=pick(/invoice\s*date|date\s*of\s*invoice|bill\s*date/i)||(()=>{const m=all.match(DATE);return m?bmDate(m[1]):''})();
+ const due=pick(/due\s*date|payment\s*due|due\s*on/i);
+ const terms=(all.match(/net\s*(\d{1,3})/i)||[])[1];
+ let total=0;T.forEach((t,i)=>{if(/(total|amount\s*due|balance\s*due|invoice\s*amount|please\s*pay)/i.test(t)&&!/sub\s*-?total|tax\s*total|total\s*tax/i.test(t)){const s=(t+' '+(/\$?\s*[\d,]+\.\d{2}/.test(t)?'':T[i+1]||'')).match(/\$?\s*-?[\d,]+\.\d{2}/g);if(s){const v=Math.max(...s.map(bmNum));if(v>total)total=v}}});
+ if(!total){const s=all.match(/\$\s*[\d,]+\.\d{2}/g);if(s)total=Math.max(...s.map(bmNum))}
+ const po=(()=>{const ids=(S.pos||[]).map(p=>p.id);const hit=ids.find(id=>new RegExp('\\b'+id.replace(/[-]/g,'\\-')+'\\b','i').test(all));if(hit)return hit;const m=all.match(/(?:P\.?O\.?|purchase\s*order|customer\s*po)\s*(?:no\.?|number|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-]{2,})/i);return m?m[1]:''})();
+ return{num,date,due:due||(date&&terms?iso(addDays(pd(date),+terms)):''),total:r2(total),po,terms}}
+function bmVendor(from,fromName,text){const dom=String(from||'').split('@')[1]||'';const V=S.vendors||[];
+ let v=V.find(v=>v.email&&dom&&String(v.email).toLowerCase().split('@')[1]===dom.toLowerCase());
+ if(!v){const T=String(text||'').toLowerCase();v=V.filter(v=>v.name&&v.name.length>3).sort((a,b)=>b.name.length-a.name.length).find(v=>T.includes(v.name.toLowerCase().replace(/,?\s*(inc|llc|co|ltd)\.?$/i,'')))}
+ if(!v&&fromName){const n=String(fromName).toLowerCase();v=V.find(v=>v.name&&n.includes(v.name.toLowerCase().split(' ')[0]))}return v||null}
+function bmLastAcct(payee){try{const L=bkX().filter(x=>x.payee&&x.payee.toLowerCase()===String(payee).toLowerCase()).sort((a,b)=>String(b.date).localeCompare(String(a.date)));return L[0]&&L[0].lines&&L[0].lines[0]&&L[0].lines[0].acct||''}catch(e){return ''}}
+const bmEmail=()=>{const id=(location.hash.match(/#\/(?:inbox|sent)\/([^/?]+)/)||[])[1];return id&&byId(S.emails||[],decodeURIComponent(id))};
+A['bm-make']=async d=>{const em=(d.em&&byId(S.emails||[],d.em))||bmEmail();toast('Reading the invoice…');let T=[];
+ try{const {data,error}=await CLOUD.storage.from('erp-mail').createSignedUrl(d.path,300);if(error)throw error;const blob=await (await fetch(data.signedUrl)).blob();const pages=await qbPdfPages(blob);T=pages.flat().map(r=>r.t)}
+ catch(e){return toast('Couldn’t read that PDF: '+(e.message||e)+'. You can still enter the bill by hand.',true)}
+ if(!T.join('').trim())toast('That PDF is a scan with no text, so only the vendor could be filled in.',true);
+ const P=bmParse(T);const v=bmVendor(em&&em.from,em&&em.fromName,T.join(' '));const payee=v?v.name:((em&&(em.company||em.fromName))||'');
+ const dupe=P.num&&bkX().find(x=>x.kind==='Bill'&&x.ref===P.num&&(!payee||String(x.payee).toLowerCase()===payee.toLowerCase()));
+ if(dupe&&!confirmBox(`Bill ${P.num} from ${payee} is already in the books (${$m(dupe.amount)}, ${fd(dupe.date)}). Enter it again?`))return;
+ M.exp('Bill');const f=$('#mform');if(!f)return;const set=(n,val)=>{const el=f.querySelector(`[name=${n}]`);if(el&&val){el.value=val;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}};
+ set('payee',payee);if(P.date&&P.date>=S.gl.start)set('date',P.date);set('due',P.due);set('ref',P.num);set('memo',[P.po?`PO ${P.po}`:'',d.name?`from ${d.name}`:''].filter(Boolean).join(' · '));
+ const row=f.querySelector('.xline');if(row){const a=row.querySelector('[name=xacct]'),m=row.querySelector('[name=xamt]'),me=row.querySelector('[name=xmemo]');const acct=bmLastAcct(payee)||((P.po&&byId(S.pos,P.po))||(v&&(S.pos||[]).some(p=>p.vendor===v.id))?'1200':'');
+  if(acct&&a){a.value=acct;a.dispatchEvent(new Event('change',{bubbles:true}))}if(m&&P.total){m.value=P.total.toFixed(2);m.dispatchEvent(new Event('input',{bubbles:true}))}if(me&&P.po)me.value=`PO ${P.po}`}
+ const miss=[!payee&&'vendor',!P.num&&'invoice #',!P.total&&'total',!P.date&&'date'].filter(Boolean);
+ f.querySelector('.fg').insertAdjacentHTML('afterbegin',`<div class="f full note" style="${miss.length?'background:var(--warn-soft,#fef3c7)':''}">${ic('file',14)} Filled in from <b>${esc(d.name||'the PDF')}</b>${P.po?`, PO <b>${esc(P.po)}</b>`:''}. ${miss.length?`Couldn’t find the ${miss.join(', ')}: please fill ${miss.length===1?'it':'them'} in.`:'Check the amount and category before saving.'}</div>`);
+ f.addEventListener('submit',()=>setTimeout(()=>{if(!$('#mform')){bmSeen()[d.path]=TODAY;if(em)log(`Entered the bill from ${payee||'a vendor'} emailed ${fd(String(em.received||em.date||TODAY).slice(0,10))}`);save()}},300),{capture:true})};
+A['bm-skip']=d=>{bmSeen()[d.path]='skip';save();rerender()};
+/* the button next to each PDF attachment in a thread */
+function bmButtons(){document.querySelectorAll('[data-action="att-open"]').forEach(b=>{const p=b.dataset.path||'';if(!/\.pdf$/i.test(p)&&!/\.pdf/i.test(b.textContent))return;if(b.nextElementSibling&&b.nextElementSibling.dataset&&b.nextElementSibling.dataset.action==='bm-make')return;
+ const nm=(b.textContent||'').replace(/\s*[\d.]+\s*(KB|MB|B)\s*$/i,'').trim();const x=document.createElement('button');x.type='button';x.className='btn sm';x.dataset.action='bm-make';x.dataset.path=p;x.dataset.name=nm;x.title='Read this PDF and fill in a bill';x.textContent=bmSeen()[p]&&bmSeen()[p]!=='skip'?'✓ Entered as bill':'Enter as bill';b.insertAdjacentElement('afterend',x)})}
+new MutationObserver(()=>bmButtons()).observe(document.body||document.documentElement,{childList:true,subtree:true});
+/* My work (owners): vendor invoices that came in by email and aren't in the books yet */
+function bmWaiting(){const V=(S.vendors||[]).map(v=>String(v.email||'').toLowerCase().split('@')[1]).filter(Boolean);const since=iso(addDays(T0,-60));const out=[];const C=new Set([...(S.accounts||[]).map(a=>a.email),...(S.contacts||[]).map(c=>c.email)].map(e=>String(e||'').toLowerCase().split('@')[1]).filter(Boolean));C.add('massrenewable.com');
+ (S.emails||[]).forEach(m=>{if(String(m.received||m.date||'').slice(0,10)<since)return;const dom=String(m.from||'').toLowerCase().split('@')[1]||'';const vendorish=V.includes(dom)||m.cat==='Vendor'||(m.lane&&/supplier|vendor/i.test(m.lane))||!!bmVendor(m.from,m.fromName||m.company,'');if(C.has(dom)&&!V.includes(dom))return;
+  (m.thread||[]).forEach(x=>{if(x.dir==='out'||x.out)return;(x.att||[]).forEach(a=>{if(!a.path||!/\.pdf$/i.test(a.name||a.path))return;if(bmSeen()[a.path])return;const inv=/invoice|bill|statement of account|\binv\b/i.test((a.name||'')+' '+(m.subject||''));if(inv&&(vendorish||/invoice|\binv/i.test((a.name||'')+' '+(m.subject||'')))&&!/^(invoice|revised invoice) \d{4} for/i.test(m.subject||''))out.push({m,a})})})});
+ return out.sort((a,b)=>String(b.m.received||b.m.date).localeCompare(String(a.m.received||a.m.date)))}
+if(VIEWS.mywork){const _mwBm=VIEWS.mywork;VIEWS.mywork=function(){let h=_mwBm.apply(this,arguments);try{if(!isOwner())return h;const L=bmWaiting();if(!L.length)return h;
+ const box=`<section class="panel mb" id="bm-box"><div class="ph"><h3>${ic('file',16)} Vendor invoices to enter</h3><span class="sm muted">${L.length} from email</span></div><div class="pb"><div class="tbl-wrap"><table><tbody>${L.slice(0,6).map(({m,a})=>`<tr><td><b>${esc(m.company||m.fromName||m.from)}</b><div class="sm muted">${esc(m.subject||'')}</div></td><td class="sm nowrap">${fds(String(m.received||m.date||'').slice(0,10))}</td><td class="sm">${esc(a.name)}</td><td class="n nowrap">${btn('Enter as bill','bm-make',{path:a.path,name:a.name,em:m.id},'sm primary')} ${btn('Not a bill','bm-skip',{path:a.path},'sm ghost')}</td></tr>`).join('')}</tbody></table></div>${L.length>6?`<div class="sm muted" style="margin-top:6px">+ ${L.length-6} more</div>`:''}</div></section>`;
+ const k=h.indexOf('<section');return k>=0?h.slice(0,k)+box+h.slice(k):h+box}catch(e){return h}}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
