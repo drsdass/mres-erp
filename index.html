@@ -8672,6 +8672,32 @@ if(VIEWS.mywork){const _mwBm=VIEWS.mywork;VIEWS.mywork=function(){let h=_mwBm.ap
  const k=h.indexOf('<section');return k>=0?h.slice(0,k)+box+h.slice(k):h+box}catch(e){return h}}}
 
 </script>
+<script>/* vendlink.js */
+/* vendlink.js: link an email sender to the right company, including vendors we buy from (Purchasing),
+   not only Sourcing suppliers. Fixes wrong guesses ("Wrong company? Change") and teaches the ERP the sender's domain. */
+M.pickSup=id=>{const m=byId(S.emails,id);if(!m)return;const dom=String(m.from||'').toLowerCase().split('@')[1]||'';
+ const V=(S.vendors||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)),U=(S.suppliers||[]).filter(s=>!s.vendor||!byId(S.vendors||[],s.vendor)).slice().sort((a,b)=>a.name.localeCompare(b.name));
+ modal('Which company is this?',`<p class="sm muted" style="margin-top:0">${esc(m.fromName||'')} &lt;${esc(m.from||'')}&gt;. Pick the company. Later emails from ${esc(dom||'this sender')} will follow.</p>
+ <input class="input" id="vl-q" placeholder="Type to search, e.g. Stockton" style="width:100%;margin-bottom:8px" autocomplete="off">
+ <select name="pick" id="vl-sel" size="12" style="width:100%" required><optgroup label="Vendors we buy from (Purchasing)">${V.map(v=>`<option value="v:${esc(v.id)}">${esc(v.name)}</option>`).join('')}</optgroup><optgroup label="Suppliers in Sourcing">${U.map(s=>`<option value="s:${esc(s.id)}">${esc(String(s.name).slice(0,80))}</option>`).join('')}</optgroup></select>`,
+ {label:'Link',submit:d=>{const v=d.pick||'';if(!v)return fail('Pick a company.');let s=null;
+  if(v.startsWith('v:')){const ven=byId(S.vendors,v.slice(2));if(!ven)return fail('Not found.');s=(S.suppliers||[]).find(x=>x.vendor===ven.id)||(S.suppliers||[]).find(x=>String(x.name).toLowerCase()===String(ven.name).toLowerCase());
+   if(!s){s={id:nextId(S.suppliers,'SUP-'),name:ven.name,contact:m.fromName||'',email:String(m.from||'').toLowerCase(),country:'US',founded:null,verified:null,alibaba:'',whatsapp:'',email2:'',notes:'Linked from an email to the vendor '+ven.name,vendor:ven.id};S.suppliers.unshift(s)}
+   else{s.vendor=s.vendor||ven.id;const k=S.suppliers.indexOf(s);if(k>0){S.suppliers.splice(k,1);S.suppliers.unshift(s)}}
+   if(!ven.email)ven.email=String(m.from||'').toLowerCase()}
+  else s=byId(S.suppliers,v.slice(2));if(!s)return fail('Not found.');
+  if(dom&&!/^(gmail|outlook|hotmail|yahoo|icloud|aol|live|msn|qq|163|126)\./i.test(dom))(S.suppliers||[]).forEach(x=>{if(x===s)return;['email','email2'].forEach(k=>{if(String(x[k]||'').toLowerCase().split('@')[1]===dom){x.notes=((x.notes||'')+` (removed ${x[k]}: that address belongs to ${s.name})`).trim();x[k]=''}})});
+  const was=emSupplier(m);let n=0;(S.emails||[]).forEach(x=>{const d2=String(x.from||'').toLowerCase().split('@')[1]||'';if(x===m||(dom&&d2===dom&&(!x.supplier||(was&&x.supplier===was.id)))){x.supplier=s.id;delete x.notSup;if(x.cat!=='Vendor')x.cat='Vendor';n++}});
+  log(`Linked emails from ${dom||m.from} to ${s.name}`,[{f:'Company',from:was?was.name:'blank',to:s.name}]);toast(`${n} email${n===1?'':'s'} now filed under ${s.name}`)}});
+ setTimeout(()=>{const q=$('#vl-q'),sel=$('#vl-sel');if(!q||!sel)return;q.focus();q.addEventListener('input',()=>{const t=q.value.toLowerCase();[...sel.options].forEach(o=>{o.hidden=!!t&&!o.textContent.toLowerCase().includes(t)});const f=[...sel.options].find(o=>!o.hidden);if(f)sel.value=f.value})},50)};
+A['em-pick-sup']=d=>M.pickSup(d.id);
+if(typeof vendorBox==='function'){const _vbVl=vendorBox;vendorBox=function(m){let h=_vbVl.apply(this,arguments);try{if(!h)return h;const b=btn('Wrong company? Change','em-pick-sup',{id:m.id},'sm ghost');
+ if(h.includes("'em-not-sup'")||h.includes('data-action="em-not-sup"'))return h.replace(/(<button[^>]*data-action="em-not-sup"[^>]*>[^<]*<\/button>)/,'$1'+b);
+ return h.replace('</label>','</label>'+btn('It’s a vendor we buy from…','em-pick-sup',{id:m.id},'sm'))}catch(e){return h}}}
+/* "It's a supplier" opens the picker instead of guessing */
+A['em-is-sup']=d=>M.pickSup(d.id);
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
