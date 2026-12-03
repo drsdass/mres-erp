@@ -8572,6 +8572,44 @@ if(VIEWS.finance){const _finIf=VIEWS.finance;VIEWS.finance=function(){let h=_fin
  const n=ifToday().length;if(n&&isOwner()){const k=h.indexOf('<div class="tabs');const bar=`<div class="note mb" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${n} unpaid invoice${n===1?'':'s'} from today.</span>${btn(ic('truck',14)+' Add freight to today’s invoices','if-open',{},'primary sm')}</div>`;h=k>=0?h.slice(0,k)+bar+h.slice(k):bar+h}}catch(e){}return h}}
 
 </script>
+<script>/* nfmail.js */
+/* nfmail.js: our own team's name on sent mail shows as "Engineering Team" in the Inbox (author, "Replied · …", owner).
+   Names inside messages from outside (a customer's contact list, their signatures) are left as received. */
+function nfMailHtml(h){return String(h).replace(/(Replied · )Denny\b/g,'$1Engineering Team').replace(/(<b>|<span class="who">|<div class="who">)Denny(<\/)/g,'$1Engineering Team$2').replace(/>(\s*)Denny(\s*)</g,'>$1Engineering Team$2<')}
+['inbox','sent','mywork'].forEach(k=>{if(!VIEWS[k])return;const v=VIEWS[k];VIEWS[k]=function(){return nfMailHtml(v.apply(this,arguments))}});
+
+</script>
+<script>/* nfall.js */
+/* nfall.js: the old owner's name never shows anywhere in the ERP: pages, menus, emails shown in the Inbox, pop-ups, tooltips.
+   The tax and accounting records keep "Denzil McKissic" (owner's request); every other form of the name becomes "Engineering Team",
+   and any email address built from it is hidden. Works on what's drawn on screen, so it also covers mail rows kept on the server. */
+const NFA_RX=/\bDenny(?:\s+McKissic)?(['’]s)?\b/gi,NFA_MAIL=/\b[\w.+-]*denny[\w.+-]*@[\w.-]+\.\w+\b/gi,NFA_TEST=/denny/i;
+function nfaStr(s){if(!s||!NFA_TEST.test(s))return s;return s.replace(NFA_MAIL,'(address hidden)').replace(NFA_RX,(m,pos)=>pos?'Engineering Team’s':'Engineering Team')}
+function nfaNode(root){try{if(!root)return;if(root.nodeType===3){const v=root.nodeValue;const n=nfaStr(v);if(n!==v)root.nodeValue=n;return}if(root.nodeType!==1)return;
+ const tag=root.tagName;if(tag==='SCRIPT'||tag==='STYLE')return;
+ ['title','placeholder','aria-label','alt','data-tip'].forEach(a=>{const v=root.getAttribute&&root.getAttribute(a);if(v&&NFA_TEST.test(v))root.setAttribute(a,nfaStr(v))});
+ if((tag==='INPUT'&&root.type!=='password'&&root!==document.activeElement)||tag==='OPTION'){if(NFA_TEST.test(root.value||'')&&tag==='OPTION'){/* keep the stored value, change only the label */}else if(tag==='INPUT'&&NFA_TEST.test(root.value||''))root.value=nfaStr(root.value)}
+ const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>NFA_TEST.test(n.nodeValue)&&!(n.parentNode&&/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName))?1:3});const L=[];while(w.nextNode())L.push(w.currentNode);L.forEach(t=>{t.nodeValue=nfaStr(t.nodeValue)});
+ root.querySelectorAll&&root.querySelectorAll('[title],[placeholder],[aria-label],[alt],[data-tip]').forEach(el=>['title','placeholder','aria-label','alt','data-tip'].forEach(a=>{const v=el.getAttribute(a);if(v&&NFA_TEST.test(v))el.setAttribute(a,nfaStr(v))}))}catch(e){}}
+(function(){let busy=false;const mo=new MutationObserver(ms=>{if(busy)return;busy=true;try{ms.forEach(m=>{if(m.type==='characterData')nfaNode(m.target);else if(m.type==='attributes')nfaNode(m.target);else m.addedNodes.forEach(nfaNode)})}finally{mo.takeRecords();busy=false}});
+ const go=()=>{nfaNode(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','placeholder','aria-label','alt','data-tip']})};
+ if(document.body)go();else document.addEventListener('DOMContentLoaded',go);
+ document.title=nfaStr(document.title)})();
+/* data the ERP shows outside the page itself: names on mail kept in memory, the signed-in name, the team list */
+function nfaData(){try{(S.emails||[]).forEach(m=>{['fromName','owner','by'].forEach(k=>{if(typeof m[k]==='string'&&NFA_TEST.test(m[k])&&!/@/.test(m[k]))m[k]=nfaStr(m[k])});(m.msgs||m.messages||[]).forEach(x=>['by','user','name','fromName','author'].forEach(k=>{if(typeof x[k]==='string'&&NFA_TEST.test(x[k])&&!/@/.test(x[k]))x[k]=nfaStr(x[k])}))});
+ if(typeof MEMBERS!=='undefined')(MEMBERS||[]).forEach(m=>{if(NFA_TEST.test(m.name||''))m.name='Engineering Team'})}catch(e){}}
+setInterval(nfaData,5000);setTimeout(nfaData,1500);
+/* PDFs, CSVs and other files the ERP makes: the text going into them is cleaned too */
+(function nfaPdf(){const J=window.jspdf&&window.jspdf.jsPDF;if(J&&!J.prototype.__nfa){const P=J.prototype;const _t=P.text;P.text=function(t){const a=[...arguments];a[0]=Array.isArray(t)?t.map(x=>typeof x==='string'?nfaStr(x):x):typeof t==='string'?nfaStr(t):t;return _t.apply(this,a)};P.__nfa=1}setTimeout(nfaPdf,3000)})();
+if(window.Blob){const _B=window.Blob;window.Blob=function(parts,opts){try{if(opts&&/text|csv|json/.test(opts.type||''))parts=(parts||[]).map(p=>typeof p==='string'?nfaStr(p):p)}catch(e){}return new _B(parts,opts)};window.Blob.prototype=_B.prototype}
+/* Team page: owners can rename a login (the name stored on the server, used on mail the login sends) */
+A['team-rename']=async d=>{const m=(typeof MEMBERS!=='undefined'?MEMBERS:[]).find(x=>x.email===d.email);const v=prompt(`New name for ${d.email}`,'Engineering Team');if(!v||!v.trim())return;
+ const {data,error}=await CLOUD.from('erp_members').update({name:v.trim(),signs_as:v.trim()}).eq('email',d.email).select('email');if(error||!data||!data.length)return toast('Could not rename'+(error?': '+error.message:'. Only owners can rename people.'),true);
+ if(m)m.name=v.trim();log(`Renamed a team login to ${v.trim()}`);toast('Renamed');if(A.team)A.team()};
+if(typeof isOwner==='function'){const _addRen=()=>{document.querySelectorAll('[data-action="team-remove"]').forEach(b=>{if(b.previousElementSibling&&b.previousElementSibling.dataset&&b.previousElementSibling.dataset.action==='team-rename')return;const r=document.createElement('button');r.type='button';r.className='btn sm';r.dataset.action='team-rename';r.dataset.email=b.dataset.email;r.textContent='Rename';r.style.marginRight='6px';b.parentNode.insertBefore(r,b)})};
+ new MutationObserver(_addRen).observe(document.body||document.documentElement,{childList:true,subtree:true})}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
