@@ -8714,6 +8714,14 @@ const _partSr=M.part;M.part=sku=>{_partSr(sku);const it=item(sku);const t=docume
  b.insertAdjacentHTML('afterbegin',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="sm muted">Part number <b style="color:var(--fg)">${esc(it.sku)}</b>${it.aka&&it.aka.length?` · also known as ${it.aka.map(esc).join(', ')}`:''}</span>${btn('Change part number','sku-rename',{sku:it.sku},'sm')}</div>`)};
 
 </script>
+<script>/* dupprune.js */
+/* dupprune.js: "Possible duplicate of X" goes away once X has been merged (X no longer exists, or is now an alias of this part). */
+function dpPrune(){let n=0;(S.items||[]).forEach(it=>{if(!Array.isArray(it.flags)||!it.flags.length)return;const aka=new Set([...(it.aka||[]),...(it.aliases||[]),...(it.alias||[])].map(String));
+ const keep=it.flags.filter(f=>{const m=String(f).match(/^Possible duplicate of (.+)$/);if(!m)return true;const x=m[1].trim();const other=(S.items||[]).find(i=>i.sku===x);return !!other&&other!==it&&!aka.has(x)});
+ if(keep.length!==it.flags.length){n+=it.flags.length-keep.length;it.flags=keep}});return n}
+const _renderDp=render;render=function(){try{if(dpPrune())setTimeout(()=>{try{save()}catch(e){}},0)}catch(e){}return _renderDp.apply(this,arguments)};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
