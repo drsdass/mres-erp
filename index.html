@@ -8698,6 +8698,22 @@ if(typeof vendorBox==='function'){const _vbVl=vendorBox;vendorBox=function(m){le
 A['em-is-sup']=d=>M.pickSup(d.id);
 
 </script>
+<script>/* skurename.js */
+/* skurename.js: change a part's number (SKU) everywhere it is used: stock, orders, quotes, POs, invoices, shipments, builds.
+   The old number stays on the part as "also known as", so searches and old paperwork still find it. */
+function srRename(it,nu){const old=it.sku;const cnt={n:0};for(const k of Object.keys(S)){if(pmSkip.has(k))continue;pmWalk(S[k],old,nu,cnt)}
+ (S.items||[]).forEach(i=>{if(Array.isArray(i.usedIn))i.usedIn=i.usedIn.map(x=>x===old?nu:x)});
+ if(S.custParts)Object.keys(S.custParts).forEach(k=>{const [a,s]=k.split('|');if(s===old){S.custParts[`${a}|${nu}`]=S.custParts[k];delete S.custParts[k]}});
+ it.sku=nu;it.aka=[...new Set([...(it.aka||[]),old])];return cnt.n}
+A['sku-rename']=d=>{const it=item(d.sku);if(!it)return;const u=pmUses(it.sku);
+ modal(`Change part number ${it.sku}`,`<p style="margin-top:0">The new number replaces <b>${esc(it.sku)}</b> everywhere: stock, ${u.orders} order${u.orders===1?'':'s'}, ${u.quotes} quote${u.quotes===1?'':'s'}, ${u.pos} purchase order${u.pos===1?'':'s'}, invoices, shipments and builds. The old number is kept as “also known as”, so searching for it still finds the part.</p>
+ <div class="fg">${fld('New part number',inp('nu',it.sku,'required autocomplete="off"'))}</div>`,{label:'Change part number',submit:v=>{const nu=String(v.nu||'').trim();if(!nu)return fail('Enter the new part number.');if(nu===it.sku)return fail('That’s the same number.');
+  const other=item(nu);if(other&&other!==it)return fail(`${nu} already exists. If they’re the same part, use “Merge into another part” instead.`);
+  const old=it.sku;const n=srRename(it,nu);log(`Changed part number ${old} → ${nu}`,[{f:'Part number',from:old,to:nu}]);save();toast(`Part number changed to ${nu}${n?` (${n} places updated)`:''}`);setTimeout(()=>{rerender();M.part(nu)},50)}})};
+const _partSr=M.part;M.part=sku=>{_partSr(sku);const it=item(sku);const t=document.querySelector('#modal-root .mhead h3, #modal-root h2, #modal-root .mtitle');const b=$('#mform .mbody');if(!it||!b)return;
+ b.insertAdjacentHTML('afterbegin',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="sm muted">Part number <b style="color:var(--fg)">${esc(it.sku)}</b>${it.aka&&it.aka.length?` · also known as ${it.aka.map(esc).join(', ')}`:''}</span>${btn('Change part number','sku-rename',{sku:it.sku},'sm')}</div>`)};
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
