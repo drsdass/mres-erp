@@ -8722,6 +8722,18 @@ function dpPrune(){let n=0;(S.items||[]).forEach(it=>{if(!Array.isArray(it.flags
 const _renderDp=render;render=function(){try{if(dpPrune())setTimeout(()=>{try{save()}catch(e){}},0)}catch(e){}return _renderDp.apply(this,arguments)};
 
 </script>
+<script>/* invitems.js */
+/* invitems.js: on Receivables, under each invoice number, what the invoice was for: quantity × part, plus freight. */
+function iiLines(i){const nm=sku=>{const it=item(sku);return (it&&(it.desc||it.name))||sku};
+ if(Array.isArray(i.lines)&&i.lines.length)return i.lines.filter(l=>+l.qty>0).map(l=>({q:+l.qty,sku:l.sku,name:nm(l.sku)}));
+ const o=byId(S.orders,i.ref);if(!o||!o.lines||!o.lines.length)return [];const base=(+i.amount||0)-(+i.freight||0);
+ if(o.lines.length===1){const l=o.lines[0];const p=+l.price||0;if(p>0){let q=Math.floor(base/p+0.01);if(+l.qty>0)q=Math.min(q,+l.qty);if(q<1)q=1;const extra=r2(base-q*p);return [{q,sku:l.sku,name:nm(l.sku),extra:extra>0.5?extra:0}]}return [{q:null,sku:l.sku,name:nm(l.sku)}]}
+ return o.lines.map(l=>({q:null,sku:l.sku,name:nm(l.sku)}))}
+function iiHtml(i){const L=iiLines(i);if(!L.length&&!(+i.freight>0))return '';const s=L.slice(0,3).map(x=>`${x.q!=null?`<b>${num(x.q)}</b> × `:''}${esc(x.name)}${x.extra?` · + ${$m(x.extra)} freight/other`:''}`).join(' · ')+(L.length>3?` · +${L.length-3} more`:'')+(+i.freight>0?`${L.length?' · ':''}+ ${$m(i.freight)} freight`:'');
+ return `<div class="sm muted" style="font-weight:400;margin-top:2px;max-width:360px">${s}</div>`}
+if(VIEWS.finance){const _finIi=VIEWS.finance;VIEWS.finance=function(){let h=_finIi.apply(this,arguments);try{(S.invoices||[]).forEach(i=>{const k=`<td><b>${esc(i.id)}</b></td><td>`;const j=h.indexOf(k);if(j<0)return;const x=iiHtml(i);if(!x)return;h=h.slice(0,j)+`<td><b>${esc(i.id)}</b>${x}</td><td>`+h.slice(j+k.length)})}catch(e){}return h}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
