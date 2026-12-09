@@ -8737,6 +8737,23 @@ function iiHtml(i){const L=iiLines(i);if(!L.length&&!(+i.freight>0))return '';co
 if(VIEWS.finance){const _finIi=VIEWS.finance;VIEWS.finance=function(){let h=_finIi.apply(this,arguments);try{(S.invoices||[]).forEach(i=>{const k=`<td><b>${esc(i.id)}</b></td><td>`;const j=h.indexOf(k);if(j<0)return;const x=iiHtml(i);if(!x)return;h=h.slice(0,j)+`<td><b>${esc(i.id)}</b>${x}</td><td>`+h.slice(j+k.length)})}catch(e){}return h}}
 
 </script>
+<script>/* packs.js */
+/* packs.js: parts the vendor sells in packs (e.g. 10 per pack). Stock, orders and builds count single pieces;
+   the part remembers the pack size and pack price, works out the cost per piece, and reorders round up to whole packs. */
+const pkOf=it=>Math.max(1,Math.round(+((it||{}).pack)||1));
+const _partPk=M.part;M.part=sku=>{_partPk(sku);const it=item(sku);const f=$('#mform');if(!it||!f)return;const costEl=f.querySelector('[name=cost]');const anchor=(f.querySelector('[name=loc]')||costEl||{}).closest&&(f.querySelector('[name=loc]')||costEl).closest('.f,label');if(!anchor)return;
+ const pk=pkOf(it);anchor.insertAdjacentHTML('beforebegin',`${fld('Vendor sells it in packs of',inp('pkn',pk>1?pk:'','type="number" min="1" step="1" placeholder="1 = sold one at a time"'))}${fld('Price per pack',inp('pkc',it.packCost!=null?it.packCost:'','type="number" min="0" step="0.01" placeholder="optional"'))}<div class="f full sm muted" id="pk-note"></div>`);
+ const n=f.querySelector('[name=pkn]'),c=f.querySelector('[name=pkc]'),note=f.querySelector('#pk-note');
+ const upd=()=>{const N=Math.max(1,Math.round(+n.value||1)),P=c.value===''?null:+c.value;if(P!=null&&N>0&&costEl&&!costEl.readOnly){costEl.value=r2(P/N)}
+  note.innerHTML=N>1?`Stock is counted in single pieces. 1 pack = <b>${N}</b> pieces${P!=null?`, so each piece costs <b>${$m(r2(P/N))}</b>`:''}. Reorders round up to whole packs.`:''};
+ n.addEventListener('input',upd);c.addEventListener('input',upd);upd();
+ f.addEventListener('submit',()=>{const N=Math.max(1,Math.round(+n.value||1));const P=c.value===''?null:+c.value;const was=pkOf(it);it.pack=N>1?N:undefined;it.packCost=P!=null?P:undefined;if(N>1&&!(+it.moq>=N))it.moq=N;if(was!==N)log(`${it.sku}: sold in packs of ${N}`)},{capture:true})};
+/* reorders and shortage POs: round the quantity up to whole packs */
+if(typeof draftPOs==='function'){const _dpPk=draftPOs;draftPOs=function(needs){try{(needs||[]).forEach(nd=>{const N=pkOf(item(nd.sku));if(N>1&&nd.gap>0)nd.gap=Math.ceil(nd.gap/N)*N})}catch(e){}return _dpPk.apply(this,arguments)}}
+/* show the pack size wherever the part's name is listed in Stock */
+if(VIEWS.items){const _viPk=VIEWS.items;VIEWS.items=function(){let h=_viPk.apply(this,arguments);try{(S.items||[]).forEach(i=>{const N=pkOf(i);if(N<2)return;const k=`data-id="${esc(i.sku)}"><td><b>${esc(i.sku)}</b>`;const j=h.indexOf(k);if(j<0)return;const m=h.indexOf('</td><td>',j+k.length);if(m<0)return;const e=h.indexOf('</td>',m+9);if(e<0)return;h=h.slice(0,e)+` <span class="chip plain" title="Vendor sells it in packs">pack of ${N}</span>`+h.slice(e)})}catch(x){}return h}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
