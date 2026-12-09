@@ -6402,7 +6402,7 @@ M.omPO=(pre={})=>{const p=pre.p||{lines:[]};const v=pre.v||{};const vid=v.id||''
   const L=$$('.omline',f).map(r=>({part:$('[name=part]',r).value.trim(),desc:$('[name=desc]',r).value.trim(),qty:+$('[name=qty]',r).value||0,cost:r2($('[name=cost]',r).value)})).filter(l=>l.qty>0&&(l.part||l.desc));if(!L.length)return fail('Add at least one part.');
   if(d.vno&&omPOfor('',d.vno))return fail(`${omPOfor('',d.vno).id} already has order # ${d.vno}.`);
   const lines=L.map(l=>{let it=S.items.find(i=>i.sku===l.part||(l.part&&(i.vendorPart===l.part||i.mfgPart===l.part)))||(!l.part&&S.items.find(i=>i.desc&&i.desc.toLowerCase()===l.desc.toLowerCase()));
-   if(!it){const sku=l.part||('V'+v2.split('-')[1]+'-'+String(S.items.length+1));it={sku,desc:l.desc||sku,name:l.desc||sku,onhand:0,alloc:0,vendor:v2,cost:l.cost,price:null,lead:null,vendorPart:l.part||'',fromVendorOrder:true};S.items.push(it)}
+   if(!it){const sku=l.part||('V'+v2.split('-')[1]+'-'+String(S.items.length+1));it={sku,desc:l.desc||sku,name:l.desc||sku,onhand:0,alloc:0,vendor:v2,cost:l.cost,price:null,lead:null,vendorPart:l.part||'',fromVendorOrder:true,id:sku,cat:'Uncategorized',type:'Inventory',min:0,max:0,loc:'',moq:null,url:'',usedIn:[],flags:[],row:null,src:[]};S.items.push(it)}
    return{sku:it.sku,qty:l.qty,cost:l.cost,received:0}});
   const id=nextId(S.pos,'PO-');const po={id,vendor:v2,type:d.order?'Order':'Stock',date:d.date||TODAY,exp:d.exp||null,lines,status:'Sent',sentOn:d.date||TODAY,vendorOrder:(d.vno||'').trim()||null,shipping:r2(d.ship)||0,tax:r2(d.tax)||0,order:d.order||null,forOrders:d.order?oLabel(byId(S.orders,d.order)):undefined,fromEmail:pre.m?pre.m.id:null,by:USER.name};
   S.pos.push(po);if(pre.m){pre.m.links=pre.m.links||[];pre.m.links.push({t:'po',id,om:true});pre.m.omDone=true;if(pre.m.status!=='Closed'){pre.m.status='Closed';pre.m.read=true}}
@@ -8720,6 +8720,9 @@ function dpPrune(){let n=0;(S.items||[]).forEach(it=>{if(!Array.isArray(it.flags
  const keep=it.flags.filter(f=>{const m=String(f).match(/^Possible duplicate of (.+)$/);if(!m)return true;const x=m[1].trim();const other=(S.items||[]).find(i=>i.sku===x);return !!other&&other!==it&&!aka.has(x)});
  if(keep.length!==it.flags.length){n+=it.flags.length-keep.length;it.flags=keep}});return n}
 const _renderDp=render;render=function(){try{if(dpPrune())setTimeout(()=>{try{save()}catch(e){}},0)}catch(e){}return _renderDp.apply(this,arguments)};
+/* every part has the lists the pages expect, even ones made by older paths (vendor order confirmations) */
+function itNorm(){(S.items||[]).forEach(i=>{if(!i)return;if(!Array.isArray(i.flags))i.flags=[];if(!Array.isArray(i.usedIn))i.usedIn=[];if(!Array.isArray(i.src))i.src=[];if(i.id==null)i.id=i.sku;if(i.cat==null)i.cat='Uncategorized';if(i.onhand==null)i.onhand=0;if(i.alloc==null)i.alloc=0});(S.orders||[]).forEach(o=>{if(o&&!Array.isArray(o.lines))o.lines=[]})}
+const _renderNorm=render;render=function(){try{itNorm()}catch(e){}return _renderNorm.apply(this,arguments)};
 
 </script>
 <script>/* invitems.js */
