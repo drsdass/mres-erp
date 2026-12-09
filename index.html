@@ -1707,7 +1707,7 @@ function staffMask(root){if(isOwner()||!root)return;
  root.querySelectorAll('#qmargin').forEach(x=>x.style.display='none');
  root.querySelectorAll('.kpi .s').forEach(s=>{if(/margin/i.test(s.textContent))s.textContent=''});
  root.querySelectorAll('[data-action="q-award"]').forEach(b=>b.style.display='none');
- root.querySelectorAll('form input[name="cost"],form input[name="price"]').forEach(i=>{if(i.closest('#mform')&&i.closest('.qline'))return;i.readOnly=true;i.title='Only owners can change costs and prices'})}
+ root.querySelectorAll('form input[name="cost"],form input[name="price"]').forEach(i=>{if(i.closest('#mform')&&i.closest('.qline'))return;if(i.closest('#mform')&&(i.closest('#mform').querySelector('[name="loc"]')||i.closest('#mform').querySelector('[name="sku"]')&&i.closest('#mform').querySelector('[name="moq"]')))return;i.readOnly=true;i.title='Only owners can change costs and prices'})}
 const _renderShellR=renderShell;renderShell=function(){_renderShellR();if(isOwner())return;OWNER_ONLY.forEach(k=>{const a=$(`#side a[data-r="${k}"]`);if(a)a.style.display='none'})};
 const _renderR=render;render=function(k){_renderR(k);staffMask($('#view'))};
 new MutationObserver(()=>staffMask($('#modal-root'))).observe(document.getElementById('modal-root'),{childList:true,subtree:true});
