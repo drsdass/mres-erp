@@ -8914,20 +8914,21 @@ if(VIEWS.sales){const _vsMo=VIEWS.sales;VIEWS.sales=function(id){let h=_vsMo.app
 
 </script>
 <script>/* alicode.js */
-/* alicode.js: Alibaba login / verification codes sent to sourcing@ are shown big at the top of the Inbox (both lanes)
-   for 30 minutes, so whoever is logging in can read them. Alibaba mail is otherwise kept out of the People lane. */
-function acCodes(){const now=Date.now();return (S.emails||[]).filter(m=>{if(!m||m.deleted)return false;const t=Date.parse(m.received||m.date||'');if(!t||now-t>30*60000)return false;
- const f=String(m.from||'')+' '+String(m.fromName||''),s=String(m.subject||'');return /alibaba/i.test(f+' '+s)&&(/is your alibaba/i.test(s)||/(verification|security|login|one[- ]time)\s*code/i.test(s+' '+(((m.thread||[])[0]||{}).body||'').slice(0,400)))})
- .map(m=>{const s=String(m.subject||''),b=(((m.thread||[])[0]||{}).body||m.snippet||'');const c=(s.match(/\b(\d{4,8})\b/)||b.match(/\b(\d{4,8})\b/)||[])[1]||'';return {m,c,t:Date.parse(m.received||m.date)}}).sort((a,b)=>b.t-a.t)}
-if(VIEWS.inbox){const _viAc=VIEWS.inbox;VIEWS.inbox=function(){const h=_viAc.apply(this,arguments);try{const C=acCodes();if(!C.length)return h;const x=C[0],min=Math.max(0,Math.round((Date.now()-x.t)/60000));
- return `<div class="panel mb" style="padding:12px 16px;border-left:4px solid #f97316;display:flex;align-items:center;gap:16px"><div style="font-size:13px"><b>Alibaba login code</b> sent to ${esc(String(x.m.to||'sourcing@'))}<div class="muted sm">${min} min ago · codes expire in a few minutes, ask for a new one if it doesn't work</div></div><div style="font-size:28px;font-weight:700;letter-spacing:4px;font-family:monospace">${esc(x.c||'(open email)')}</div><div class="muted sm">${esc(String(x.m.subject||''))}</div></div>`+h}catch(e){return h}}}
-/* keep the inbox current while someone waits for a code */
-setInterval(()=>{try{if(/#\/inbox/.test(location.hash)&&acCodes().length&&typeof render==='function'&&!document.querySelector('#modal-root .modal,#modal-root form'))render()}catch(e){}},20000);
-/* Suppliers tab: a plain list of every Alibaba email (seller messages, login codes, notices), newest first */
+/* alicode.js: Alibaba login codes at the top of the Inbox, and a plain list of every Alibaba message on the Suppliers tab.
+   The ERP folds Alibaba emails into one conversation per seller, so each message inside a conversation is read too. */
+function acMsgs(){const out=[];(S.emails||[]).forEach(m=>{if(!m||m.deleted)return;const f=String(m.from||'')+' '+String(m.fromName||'')+' '+String(m.subject||'');if(!/alibaba/i.test(f))return;
+ const th=Array.isArray(m.thread)&&m.thread.length?m.thread:[{t:m.received||m.date,body:m.snippet||''}];
+ th.forEach((x,i)=>{if(!x)return;out.push({m,i,t:x.t||m.received||m.date||'',subj:String(x.subject||m.subject||''),body:String(x.body||x.text||x.html||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(),from:String(x.from||m.from||'')})})});
+ return out.sort((a,b)=>String(b.t).localeCompare(String(a.t)))}
+function acIsCode(x){return /is your alibaba/i.test(x.subj+' '+x.body.slice(0,300))||/(verification|security|login|one[- ]time|check)\s*code/i.test(x.subj+' '+x.body.slice(0,600))}
+function acCode(x){const s=x.subj.match(/\b(\d{4,8})\b/);if(s)return s[1];const b=x.body.match(/(?:code[^0-9]{0,40})(\d{4,8})\b/i)||x.body.match(/\b(\d{6})\b/);return b?b[1]:''}
+function acCodes(){const now=Date.now();return acMsgs().filter(x=>{const t=Date.parse(x.t);return t&&now-t<30*60000&&acIsCode(x)}).map(x=>({...x,c:acCode(x),ts:Date.parse(x.t)}))}
+if(VIEWS.inbox){const _viAc=VIEWS.inbox;VIEWS.inbox=function(id){const h=_viAc.apply(this,arguments);try{if(id)return h;const C=acCodes();if(!C.length)return h;const x=C[0],min=Math.max(0,Math.round((Date.now()-x.ts)/60000));
+ return `<div class="panel mb" style="padding:12px 16px;border-left:4px solid #f97316;display:flex;align-items:center;gap:16px"><div style="font-size:13px"><b>Alibaba login code</b><div class="muted sm">${min} min ago · codes expire in a few minutes, ask for a new one if it doesn't work</div></div><div style="font-size:28px;font-weight:700;letter-spacing:4px;font-family:monospace">${esc(x.c||'(open it)')}</div><a class="link sm" href="#/inbox/${esc(x.m.id)}">Open</a></div>`+h}catch(e){return h}}}
+setInterval(()=>{try{if(/#\/inbox\/?$/.test(location.hash)&&acCodes().length&&typeof render==='function'&&!document.querySelector('#modal-root .modal,#modal-root form'))render()}catch(e){}},20000);
 if(VIEWS.inbox){const _viAl=VIEWS.inbox;VIEWS.inbox=function(id){const h=_viAl.apply(this,arguments);try{if(id||(ui.emLane||'people')!=='ali')return h;
- const L=(S.emails||[]).filter(m=>m&&!m.deleted&&/alibaba/i.test(String(m.from||'')+' '+String(m.fromName||''))).map(m=>({m,t:m.received||m.date||''})).sort((a,b)=>String(b.t).localeCompare(String(a.t)));
- const rows=L.slice(0,60).map(({m,t})=>`<a class="ssp" href="#/inbox/${esc(m.id)}" style="display:grid;grid-template-columns:110px 200px 1fr;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line,#eee)"><span class="sm muted">${t?esc(ago(t)):''}</span><span class="sm">${esc(String(m.from||''))}</span><span class="sm"><b>${esc(String(m.subject||'(no subject)'))}</b> <span class="muted">→ ${esc(String(m.to||''))}</span></span></a>`).join('');
- const box=`<details class="panel mb" id="al-all" style="padding:10px 14px"${ui.alAll?' open':''} ontoggle="ui.alAll=this.open"><summary style="cursor:pointer"><b>Every Alibaba email</b> <span class="muted sm">(${L.length}, newest first: seller messages, login codes and notices)</span></summary><div style="margin-top:8px;max-height:420px;overflow:auto">${rows||'<p class="muted sm">No Alibaba emails have reached the ERP yet.</p>'}</div></details>`;
+ const L=acMsgs();const rows=L.slice(0,80).map(x=>`<a class="ssp" href="#/inbox/${esc(x.m.id)}" style="display:grid;grid-template-columns:90px 260px 1fr;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line,#eee)"><span class="sm muted">${x.t?esc(ago(x.t)):''}</span><span class="sm"><b>${esc(x.subj.replace(/^Alibaba:\s*/,'')||'(no subject)')}</b></span><span class="sm ${acIsCode(x)?'':'muted'}">${acIsCode(x)?'<b style="color:#c2410c">Login code '+esc(acCode(x))+'</b> · ':''}${esc(x.body.slice(0,140))}</span></a>`).join('');
+ const box=`<details class="panel mb" id="al-all" style="padding:10px 14px"${ui.alAll?' open':''} ontoggle="ui.alAll=this.open"><summary style="cursor:pointer"><b>Every Alibaba message</b> <span class="muted sm">(${L.length}, newest first, including login codes)</span></summary><div style="margin-top:8px;max-height:420px;overflow:auto">${rows||'<p class="muted sm">No Alibaba emails have reached the ERP yet.</p>'}</div></details>`;
  const k=h.indexOf('<p class="ln-help');return k<0?box+h:h.slice(0,k)+box+h.slice(k)}catch(e){return h}}}
 
 </script>
