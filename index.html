@@ -8826,6 +8826,18 @@ M.poEdit=id=>{const p=byId(S.pos,id);if(!p)return;const V=(S.vendors||[]).slice(
 A['po-edit']=d=>M.poEdit(d.id);
 
 </script>
+<script>/* aifix.js */
+/* aifix.js: an order billed partly on an older invoice (QuickBooks/sheet) gets an invoice for the rest once the rest ships.
+   e.g. SO 20261023: 1 pump billed on 1023 back in October, 4 shipped now → an invoice for the 4. */
+if(typeof aiFresh==='function'){const _afFix=aiFresh;aiFresh=function(o){const d=_afFix.apply(this,arguments);if(d||!o||!o.lines)return d;try{
+ if(['Cancelled'].includes(o.status))return null;const old=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided&&!i.lines);if(!old.length)return null;
+ const lines=[];o.lines.forEach(l=>{const p=+l.price||0;if(!(p>0))return;const shipped=+l.shipped||0;let billedQ;
+  if(o.lines.length===1){const amt=sum(old,i=>(+i.amount||0)-(+i.freight||0));billedQ=Math.floor(amt/p+0.01)}else return;
+  const done=Math.max(+l.invoiced||0,billedQ);const q=shipped-done;if(q>0)lines.push({sku:l.sku,qty:q,price:p})});
+ if(!lines.length)return null;const c=acct(o.acct)||{};
+ return {order:o.id,num:String(nextNum(S.invoices,i=>+i.id||0,1000)),date:TODAY,terms:aiTerms(o),lines,freight:0,discType:'$',disc:0,memo:'',to:o.apEmail||c.apEmail||c.email||'',made:new Date().toISOString()}}catch(e){return null}}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
