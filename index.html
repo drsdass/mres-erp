@@ -8923,6 +8923,12 @@ if(VIEWS.inbox){const _viAc=VIEWS.inbox;VIEWS.inbox=function(){const h=_viAc.app
  return `<div class="panel mb" style="padding:12px 16px;border-left:4px solid #f97316;display:flex;align-items:center;gap:16px"><div style="font-size:13px"><b>Alibaba login code</b> sent to ${esc(String(x.m.to||'sourcing@'))}<div class="muted sm">${min} min ago · codes expire in a few minutes, ask for a new one if it doesn't work</div></div><div style="font-size:28px;font-weight:700;letter-spacing:4px;font-family:monospace">${esc(x.c||'(open email)')}</div><div class="muted sm">${esc(String(x.m.subject||''))}</div></div>`+h}catch(e){return h}}}
 /* keep the inbox current while someone waits for a code */
 setInterval(()=>{try{if(/#\/inbox/.test(location.hash)&&acCodes().length&&typeof render==='function'&&!document.querySelector('#modal-root .modal,#modal-root form'))render()}catch(e){}},20000);
+/* Suppliers tab: a plain list of every Alibaba email (seller messages, login codes, notices), newest first */
+if(VIEWS.inbox){const _viAl=VIEWS.inbox;VIEWS.inbox=function(id){const h=_viAl.apply(this,arguments);try{if(id||(ui.emLane||'people')!=='ali')return h;
+ const L=(S.emails||[]).filter(m=>m&&!m.deleted&&/alibaba/i.test(String(m.from||'')+' '+String(m.fromName||''))).map(m=>({m,t:m.received||m.date||''})).sort((a,b)=>String(b.t).localeCompare(String(a.t)));
+ const rows=L.slice(0,60).map(({m,t})=>`<a class="ssp" href="#/inbox/${esc(m.id)}" style="display:grid;grid-template-columns:110px 200px 1fr;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line,#eee)"><span class="sm muted">${t?esc(ago(t)):''}</span><span class="sm">${esc(String(m.from||''))}</span><span class="sm"><b>${esc(String(m.subject||'(no subject)'))}</b> <span class="muted">→ ${esc(String(m.to||''))}</span></span></a>`).join('');
+ const box=`<details class="panel mb" id="al-all" style="padding:10px 14px"${ui.alAll?' open':''} ontoggle="ui.alAll=this.open"><summary style="cursor:pointer"><b>Every Alibaba email</b> <span class="muted sm">(${L.length}, newest first: seller messages, login codes and notices)</span></summary><div style="margin-top:8px;max-height:420px;overflow:auto">${rows||'<p class="muted sm">No Alibaba emails have reached the ERP yet.</p>'}</div></details>`;
+ const k=h.indexOf('<p class="ln-help');return k<0?box+h:h.slice(0,k)+box+h.slice(k)}catch(e){return h}}}
 
 </script>
 <script>/* secure.js */
