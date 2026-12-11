@@ -8932,6 +8932,14 @@ if(VIEWS.inbox){const _viAl=VIEWS.inbox;VIEWS.inbox=function(id){const h=_viAl.a
  const k=h.indexOf('<p class="ln-help');return k<0?box+h:h.slice(0,k)+box+h.slice(k)}catch(e){return h}}}
 
 </script>
+<script>/* invsent.js */
+/* invsent.js: on Receivables, under the invoice date, when it was emailed ("Sent Dec 11"), or "Not emailed yet". */
+if(VIEWS.finance){const _finIs=VIEWS.finance;VIEWS.finance=function(){let h=_finIs.apply(this,arguments);try{(S.invoices||[]).forEach(i=>{if(!i||i.voided)return;
+ const a=h.indexOf(`<b>${esc(i.id)}</b>`);if(a<0)return;const k=`<td>${i.issued?fd(i.issued):"–"}</td>`;const j=h.indexOf(k,a);if(j<0||j-a>4000)return;
+ const s=i.sentOn?`<div class="sm" style="color:var(--ok,#16a34a);margin-top:2px">Sent ${fds(String(i.sentOn).slice(0,10))}</div>`:(Array.isArray(i.lines)&&(typeof bkBal!=='function'||bkBal(i)>0.004)?`<div class="sm" style="color:var(--alert,#dc2626);margin-top:2px">Not emailed yet</div>`:'');if(!s)return;
+ h=h.slice(0,j)+`<td>${i.issued?fd(i.issued):"–"}${s}</td>`+h.slice(j+k.length)})}catch(e){}return h}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
