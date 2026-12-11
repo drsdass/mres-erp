@@ -8867,6 +8867,52 @@ function bcBill(o){try{const L=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voide
 if(typeof whoChip==='function'){const _wcB=whoChip;whoChip=function(o){return _wcB.apply(this,arguments)+(o&&o.lines?bcBill(o):'')}}
 
 </script>
+<script>/* minorder.js */
+/* minorder.js: order minimums. Pumps and motors: at least 5 of a part. Drop shipments: at least $750.
+   A new order under a minimum gets a polite email to the customer automatically (once), the team is told,
+   and the order page shows a note with a button to send or resend the email by hand. */
+const MO_PM=5,MO_DROP=750;
+function moIsPM(sku){const it=item(sku)||{};const t=[sku,it.desc,it.name,it.cat].filter(Boolean).join(' ');
+ return /\b(pumps?|motors?)\b/i.test(t)&&!/\b(seal|gasket|strainer|filter|coupling|bracket|kit|cable|brush|bearing|impeller|mount|cover|fan blade|capacitor|o-?ring|hose|fitting|screen|mesh)\b/i.test(t)}
+function moDrop(o){return /drop/i.test(String(o.shipMethod||o.method||''))||!!o.dropShip}
+function moIssues(o){if(!o||!o.lines)return [];const r=[];
+ o.lines.forEach(l=>{if(moIsPM(l.sku)&&(+l.qty||0)>0&&(+l.qty||0)<MO_PM)r.push({k:'pm',sku:l.sku,qty:+l.qty,desc:(item(l.sku)||{}).desc||l.sku})});
+ if(moDrop(o)){const t=typeof oRev==='function'?oRev(o):0;if(t>0&&t<MO_DROP)r.push({k:'drop',total:t})}return r}
+function moMail(o){const c=acct(o.acct)||{};const I=moIssues(o);const pm=I.filter(x=>x.k==='pm'),dr=I.find(x=>x.k==='drop');
+ const hi=(c.contact||'').split(/\s+/)[0];
+ const lines=[`${hi?'Hi '+hi:'Hello'},`,'',`Thank you for your order${o.cpo?' (PO '+o.cpo+')':''}. We appreciate your business and want to make sure it goes smoothly.`,'',
+  'A quick note on our order minimums, which help us keep pricing competitive and lead times short:'];
+ if(pm.length)lines.push(`• Pumps and motors are supplied in quantities of ${MO_PM} or more per part. This order has ${pm.map(x=>`${num(x.qty)} × ${x.sku}`).join(', ')}.`);
+ if(dr)lines.push(`• Drop shipments have a ${$m(MO_DROP)} minimum. This order comes to ${$m(dr.total)}.`);
+ lines.push('','We are happy to work with you on this. A few options:');
+ if(pm.length)lines.push(`• Bring the ${pm.length>1?'pump and motor lines':'line'} up to ${MO_PM}, so you have spares on hand`);
+ if(dr)lines.push(`• Add other parts you need to reach ${$m(MO_DROP)}, or have us ship to your location instead of drop shipping`);
+ lines.push('• Combine it with your next order','','Just reply to this email and let us know which works best, and we will take it from there.','','Thank you,','Mass Renewable Energy Solutions');
+ return {to:c.email||'',subject:`Your order${o.cpo?' PO '+o.cpo:''}: a note on order minimums`,text:lines.join('\n')}}
+async function moSend(o,silent){if(typeof CLOUD==='undefined'||!CLOUD)return;const m=moMail(o),c=acct(o.acct)||{};
+ if(!m.to){try{await CLOUD.functions.invoke('mail-send',{body:{action:'notify',subject:`Order under minimum, no customer email on file: ${aname(o.acct)} PO ${o.cpo||oLabel(o)}`,text:`This order is under our minimum but ${aname(o.acct)} has no email address in the ERP, so nothing was sent to them.\n\n`+m.text}})}catch(e){}return}
+ try{const {data,error}=await CLOUD.functions.invoke('mail-send',{body:{to:m.to,subject:m.subject,text:m.text,wait:true,newConversation:{fromName:c.contact||c.name,company:c.name,acct:c.id||null,cat:'Order status'}}});
+  if(error||(data&&data.error))throw new Error((data&&data.error)||error.message);
+  o.minMailed=new Date().toISOString();(o.log=o.log||[]).push({t:o.minMailed,user:USER.name,text:`Emailed ${m.to} about order minimums`});
+  CLOUD.functions.invoke('mail-send',{body:{action:'notify',subject:`Order under minimum: ${aname(o.acct)} PO ${o.cpo||oLabel(o)} (customer emailed)`,text:`${aname(o.acct)} was sent this email at ${m.to}:\n\n${m.text}`}}).catch(()=>{});
+  if(!silent)toast('Minimum email sent to '+m.to);save()}catch(e){if(!silent)toast('Could not send: '+e.message,true)}}
+/* only brand-new orders: status New, nothing shipped, dated within the last 3 days */
+function moFresh(o){if(o.status!=='New'||o.lines.some(l=>(+l.shipped||0)>0))return false;if(!o.date)return true;const d=new Date(TODAY);d.setDate(d.getDate()-3);return String(o.date).slice(0,10)>=d.toISOString().slice(0,10)}
+/* new orders only: orders already there when the ERP opened, or arriving from other people, are left alone */
+const moBoot=new Set();let moReady=false;
+if(typeof boot2==='function'){const _b2Mo=boot2;boot2=function(){const r=_b2Mo.apply(this,arguments);(S.orders||[]).forEach(o=>moBoot.add(o.id));moReady=true;return r}}
+if(typeof applyRemote==='function'){const _arMo=applyRemote;applyRemote=function(row){const r=_arMo.apply(this,arguments);try{if(row&&row.key==='orders'&&S.orders)S.orders.forEach(o=>moBoot.add(o.id))}catch(e){}return r}}
+{const _svMo=save;save=function(){const r=_svMo.apply(this,arguments);try{if(moReady&&S.orders)S.orders.filter(o=>!moBoot.has(o.id)).forEach(o=>{moBoot.add(o.id);
+ setTimeout(()=>{const x=byId(S.orders,o.id);if(x&&!x.minMailed&&moFresh(x)&&moIssues(x).length)moSend(x,true)},3000)})}catch(e){}return r}}
+A['mo-mail']=d=>{const o=byId(S.orders,d.id);if(!o)return;const m=moMail(o),c=acct(o.acct)||{};
+ if(typeof cpOpen!=='function')return moSend(o);cpOpen({fresh:true,acct:c.id||null,title:'Order minimum',onSent:()=>{o.minMailed=new Date().toISOString();(o.log=o.log||[]).push({t:o.minMailed,user:USER.name,text:'Emailed customer about order minimums'});save()}});
+ CP.to=m.to?[m.to]:[];CP.subject=m.subject;CP.body=m.text;cpRender()};
+if(VIEWS.sales){const _vsMo=VIEWS.sales;VIEWS.sales=function(id){let h=_vsMo.apply(this,arguments);try{if(!id)return h;const o=byId(S.orders,id);const I=moIssues(o);if(!I.length)return h;
+ const t=I.map(x=>x.k==='pm'?`${num(x.qty)} × ${esc(x.sku)} (pumps and motors: ${MO_PM} minimum)`:`drop shipment of ${$m(x.total)} (${$m(MO_DROP)} minimum)`).join('; ');
+ const box=`<div class="banner warn mb" id="mo-box" style="padding:10px 14px;border-radius:10px;background:var(--warn-bg,#fff6e0);display:flex;gap:12px;align-items:center;justify-content:space-between"><div><b>Under our order minimum:</b> ${t}.<div class="sm muted">${o.minMailed?'Customer emailed '+fds(o.minMailed.slice(0,10))+'.':'Customer not emailed yet.'}</div></div>${btn(ic('mail',14)+(o.minMailed?' Email again':' Email customer'),'mo-mail',{id:o.id},'sm')}</div>`;
+ const k=h.indexOf('<section');return k<0?box+h:h.slice(0,k)+box+h.slice(k)}catch(e){return h}}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
