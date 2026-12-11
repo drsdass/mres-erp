@@ -8855,6 +8855,18 @@ new MutationObserver(()=>{document.querySelectorAll('#view h3, #view .card-title
 if(typeof nextAction==='function'){const _naFix=nextAction;nextAction=function(o){const r=_naFix.apply(this,arguments);try{if(!r&&o&&['Shipped','Partially shipped'].includes(o.status)&&aiFresh(o))return ['Create invoice','so-invoice']}catch(e){}return r}}
 
 </script>
+<script>/* billchip.js */
+/* billchip.js: under the status on the sales list, show how much of an order is billed and paid, and what is still to bill. */
+function bcBill(o){try{const L=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided);if(!L.length)return '';
+ const amt=L.reduce((a,i)=>a+(+i.amount||0),0),bal=L.reduce((a,i)=>a+Math.max(0,typeof bkBal==='function'?bkBal(i):(+i.amount||0)-(+i.paid||0)),0);
+ const d=typeof aiFresh==='function'?aiFresh(o):null,dq=d?d.lines.reduce((a,l)=>a+(+l.qty||0),0):0,dv=d?d.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0):0;
+ const tq=o.lines.reduce((a,l)=>a+(+l.qty||0),0),sh=o.lines.reduce((a,l)=>a+(+l.shipped||0),0),bq=Math.max(0,sh-dq);
+ const pay=bal<0.005?['paid','ok']:bal<amt-0.005?['part paid','warn']:['unpaid','plain'];
+ let h=`<div style="margin-top:3px"><span class="chip ${pay[1]}" title="${L.length} invoice${L.length>1?'s':''}: ${$m(amt)} billed, ${$m(amt-bal)} paid">${dq||bq<tq?`Billed ${num(bq)} of ${num(tq)} · `:''}${pay[0]}</span></div>`;
+ if(dq){const dr=(S.invDrafts||{})[o.id];h+=dr&&dr.num?`<div style="margin-top:3px"><span class="chip warn" title="Drafted in My work, Invoices ready to send. Not emailed yet.">${num(dq)} on invoice ${esc(String(dr.num))} · not sent</span></div>`:`<div style="margin-top:3px"><span class="chip alert" title="Shipped but not on an invoice yet">${num(dq)} to bill · ${$m(dv)}</span></div>`}return h}catch(e){return ''}}
+if(typeof whoChip==='function'){const _wcB=whoChip;whoChip=function(o){return _wcB.apply(this,arguments)+(o&&o.lines?bcBill(o):'')}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
