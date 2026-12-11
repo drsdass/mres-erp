@@ -8840,6 +8840,8 @@ if(typeof aiFresh==='function'){const _afFix=aiFresh;aiFresh=function(o){const d
 if(typeof aiDraft==='function'){const _adUn=aiDraft;aiDraft=function(oid){const d=_adUn.apply(this,arguments);try{if(!d||!d.num)return d;const D=S.invDrafts||{};
  const taken=new Set([...(S.invoices||[]).map(i=>String(i.id)),...Object.entries(D).filter(([k,x])=>k!==String(oid)&&x&&x.num).map(([k,x])=>String(x.num))]);
  if(taken.has(String(d.num))){let n=+d.num||1000;while(taken.has(String(n)))n++;d.num=String(n);if(D[oid])D[oid].num=d.num}}catch(e){}return d}}
+if(typeof irReady==='function'){const _irUn=irReady;irReady=function(){const R=_irUn.apply(this,arguments);try{const taken=new Set((S.invoices||[]).map(i=>String(i.id)));const seen=new Set();
+ R.forEach(x=>{let n=String(x.d.num||'');if(!n||taken.has(n)||seen.has(n)){let k=Math.max(1000,...[...taken,...seen].map(Number).filter(v=>!isNaN(v)&&v<900000))+1;while(taken.has(String(k))||seen.has(String(k)))k++;n=String(k);x.d.num=n;const D=S.invDrafts||{};if(D[x.o.id])D[x.o.id].num=n}seen.add(n)})}catch(e){}return R}}
 
 </script>
 <script>/* secure.js */
