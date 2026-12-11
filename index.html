@@ -8836,6 +8836,10 @@ if(typeof aiFresh==='function'){const _afFix=aiFresh;aiFresh=function(o){const d
   const done=Math.max(+l.invoiced||0,billedQ);const q=shipped-done;if(q>0)lines.push({sku:l.sku,qty:q,price:p})});
  if(!lines.length)return null;const c=acct(o.acct)||{};
  return {order:o.id,num:String(nextNum(S.invoices,i=>+i.id||0,1000)),date:TODAY,terms:aiTerms(o),lines,freight:0,discType:'$',disc:0,memo:'',to:o.apEmail||c.apEmail||c.email||'',made:new Date().toISOString()}}catch(e){return null}}}
+/* each draft shows its own invoice number: two drafts never preview the same number */
+if(typeof aiDraft==='function'){const _adUn=aiDraft;aiDraft=function(oid){const d=_adUn.apply(this,arguments);try{if(!d||!d.num)return d;const D=S.invDrafts||{};
+ const taken=new Set([...(S.invoices||[]).map(i=>String(i.id)),...Object.entries(D).filter(([k,x])=>k!==String(oid)&&x&&x.num).map(([k,x])=>String(x.num))]);
+ if(taken.has(String(d.num))){let n=+d.num||1000;while(taken.has(String(n)))n++;d.num=String(n);if(D[oid])D[oid].num=d.num}}catch(e){}return d}}
 
 </script>
 <script>/* secure.js */
