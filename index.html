@@ -8940,6 +8940,22 @@ if(VIEWS.finance){const _finIs=VIEWS.finance;VIEWS.finance=function(){let h=_fin
  h=h.slice(0,j)+`<td>${i.issued?fd(i.issued):"–"}${s}</td>`+h.slice(j+k.length)})}catch(e){}return h}}
 
 </script>
+<script>/* dupguard.js */
+/* dupguard.js: before an invoice is created, warn if it would bill more than has shipped on the order
+   (counting every invoice already on it, including older QuickBooks/sheet ones), or if the same customer PO
+   already has invoices on another order. */
+function dgCheck(o,draftLines){const prev=(S.invoices||[]).filter(i=>i&&!i.voided&&i.ref===o.id);
+ const billed={};prev.forEach(i=>{let L=[];try{L=typeof iiLines==='function'?iiLines(i):[]}catch(e){}L.forEach(x=>{if(x.q!=null)billed[x.sku]=(billed[x.sku]||0)+x.q})});
+ const over=[];(draftLines||[]).forEach(l=>{const ol=o.lines.find(x=>x.sku===l.sku);if(!ol)return;const sh=+ol.shipped||0,b=billed[l.sku]||0,q=+l.qty||0;if(q>0&&b+q>sh)over.push(`${num(q)} × ${l.sku}: ${num(sh)} shipped, ${num(b)} already billed`)});
+ const same=o.cpo?(S.orders||[]).filter(x=>x.id!==o.id&&x.acct===o.acct&&String(x.cpo||'').trim().toLowerCase()===String(o.cpo).trim().toLowerCase()):[];
+ const other=(S.invoices||[]).filter(i=>i&&!i.voided&&same.some(x=>x.id===i.ref));
+ const msg=[];if(over.length)msg.push(`This would bill more than has shipped on this order:\n• ${over.join('\n• ')}\n\nInvoices already on it: ${prev.map(i=>`${i.id} (${$m(i.voided?0:i.amount)}${typeof bkBal==='function'&&bkBal(i)<0.005?', paid':''})`).join(', ')||'none'}.`);
+ if(other.length)msg.push(`Customer PO ${o.cpo} is also on ${same.map(x=>oLabel(x)).join(', ')}, which already has invoice${other.length>1?'s':''} ${other.map(i=>i.id).join(', ')}.`);
+ return msg.join('\n\n')}
+if(typeof aiFinal==='function'){const _aiFinDg=aiFinal;aiFinal=function(oid,dd,email){try{const o=byId(S.orders,oid);const d=o&&typeof aiRead==='function'?aiRead(oid):null;
+ if(o&&d&&d.lines&&d.lines.length){const w=dgCheck(o,d.lines);if(w&&!confirm(`Possible duplicate invoice\n\n${w}\n\nCreate this invoice anyway?`))return false}}catch(e){}return _aiFinDg.apply(this,arguments)}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
