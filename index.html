@@ -8754,6 +8754,50 @@ if(typeof draftPOs==='function'){const _dpPk=draftPOs;draftPOs=function(needs){t
 if(VIEWS.items){const _viPk=VIEWS.items;VIEWS.items=function(){let h=_viPk.apply(this,arguments);try{(S.items||[]).forEach(i=>{const N=pkOf(i);if(N<2)return;const k=`data-id="${esc(i.sku)}"><td><b>${esc(i.sku)}</b>`;const j=h.indexOf(k);if(j<0)return;const m=h.indexOf('</td><td>',j+k.length);if(m<0)return;const e=h.indexOf('</td>',m+9);if(e<0)return;h=h.slice(0,e)+` <span class="chip plain" title="Vendor sells it in packs">pack of ${N}</span>`+h.slice(e)})}catch(x){}return h}}
 
 </script>
+<script>/* qbpos.js */
+/* qbpos.js: QuickBooks "Open Purchase Order Detail" (Dec 9, 2026) brought into the ERP.
+   On Purchasing (owners): each QuickBooks PO, whether the ERP already has it, and for the ones it doesn't,
+   add it either as still coming (open) or as already received. "Already received" adds no stock, because those parts are long shipped. */
+const QBPO=[
+ {n:'1001',d:'2026-05-22',v:'Stockton Industrial',L:[{k:'MF11001_03',t:'Gear box isolating bushing MF11001_03',q:50,rcv:12,amt:18750}]},
+ {n:'1003',d:'2026-06-26',v:'Stockton Industrial',L:[{k:'MF11001_03',t:'Gear box isolating bushing MF11001_03',q:50,amt:18250}]},
+ {n:'1004',d:'2026-06-30',v:'Harrington Industrial Plastics',L:[{k:'7536ES1B56CFL',alt:['MPM4199'],t:'Motor 7536ES1B56CFL-S rolled steel 0.75HP',q:25,amt:9331},{k:'DB9P-B',t:'DB9P-B pump horiz centrifugal mag PP carbon FKM',q:25,amt:20153}]},
+ {n:'1005',d:'2026-06-30',v:'Stockton Industrial',L:[{k:'MF11001_03',t:'Gear box isolating bushing MF11001_03',q:50,amt:18250}]},
+ {n:'1008',d:'2026-07-15',v:'Hi-Tech Machining, Inc.',L:[{k:'D312',t:'M-D312 bracket',q:100,amt:2400},{k:'HEATER TUBE',t:'M-A pump heater tube',q:100,amt:13000}]},
+ {n:'1009',d:'2026-07-31',v:'Dellner Wind Solutions',L:[{k:'VA000763',t:'VA000763 wind turbine part',q:500,amt:28435}]},
+ {n:'1010',d:'2026-08-21',v:'Harrington Industrial Plastics',L:[{k:'7536ES1B56CFL',alt:['MPM4199'],t:'Motor 7536ES1B56CFL-S rolled steel 0.75HP',q:25,amt:9331},{k:'DB9P-B',t:'DB9P-B pump horiz centrifugal mag PP carbon FKM',q:25,amt:20153}]},
+ {n:'1011',d:'2026-09-11',v:'Harrington Industrial Plastics',freight:125,L:[{k:'PUMP 2',t:'GE 2.x coolant pump (QuickBooks "PUMP 2")',q:5,amt:5566.05}]},
+ {n:'1012',d:'2026-10-20',v:'Harrington Industrial Plastics',L:[{k:'7536ES1B56CFL',alt:['MPM4199'],t:'Motor 7536ES1B56CFL-S rolled steel 0.75HP',q:25,amt:9331},{k:'DB9P-B',t:'DB9P-B pump horiz centrifugal mag PP carbon FKM',q:25,amt:20153}]},
+ {n:'1013',d:'2026-10-20',v:'Harrington Industrial Plastics',L:[{k:'7536ES1B56CFL',alt:['MPM4199'],t:'Motor 7536ES1B56CFL-S rolled steel 0.75HP',q:15,amt:5598.6},{k:'PUMP 2',t:'GE 2.x coolant pump (QuickBooks "PUMP 2")',q:15,amt:16698.15}]}];
+/* default for each PO not in the ERP: what's most likely, from deliveries we know about; the owner changes it before adding */
+const QBPO_DEF={'1001':'open','1003':'open','1005':'open','1004':'rcv','1008':'rcv','1010':'rcv','1011':'rcv','1013':'rcv','1012':'open','1009':'open'};
+const qpNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function qpVendor(name){const w=qpNorm(name.split(/[ ,]/)[0]);return (S.vendors||[]).find(v=>qpNorm(v.name).includes(w))||null}
+function qpItem(l){for(const a of (l.alt||[])){const x=item(a);if(x)return x}const k=qpNorm(l.k);if(l.k==='PUMP 2'){return (S.items||[]).find(i=>/ge\s*2/i.test((i.name||'')+' '+(i.desc||''))&&/pump/i.test((i.name||'')+' '+(i.desc||'')))||null}
+ return (S.items||[]).find(i=>qpNorm(i.sku).includes(k)||qpNorm(i.name).includes(k)||qpNorm(i.desc).includes(k)||(i.aka||[]).some(a=>qpNorm(a).includes(k)))||null}
+function qpMatchAll(){const used=new Set(),M={};QBPO.forEach(q=>{const p=(S.pos||[]).find(p=>String(p.qb||'')===q.n);if(p){M[q.n]=p;used.add(p)}});QBPO.forEach(q=>{if(M[q.n])return;const c=qpCands(q).filter(p=>!used.has(p)).sort((a,b)=>Math.abs(dd(a.date)-dd(q.d))-Math.abs(dd(b.date)-dd(q.d)))[0];if(c){M[q.n]=c;used.add(c)}});return M}
+function qpMatch(q){return qpMatchAll()[q.n]||null}
+function qpCands(q){const v=qpVendor(q.v);if(!v)return [];
+ return (S.pos||[]).filter(p=>p.vendor===v.id&&p.status!=='Cancelled'&&Math.abs(dd(p.date)-dd(q.d))<=7&&q.L.every(l=>{const it=qpItem(l);const want=it?qpNorm(it.sku):qpNorm(l.k);return (p.lines||[]).some(x=>(qpNorm(x.sku)===want||(!it&&qpNorm(x.sku).includes(qpNorm(l.k))))&&+x.qty===l.q)}))}
+function qpPanel(){if(!isOwner())return '';const R=QBPO.map(q=>({q,p:qpMatch(q)}));const miss=R.filter(r=>!r.p);ui.qpPick=ui.qpPick||{};
+ const row=({q,p})=>{const v=qpVendor(q.v);const tot=r2(sum(q.L,l=>l.amt)+(q.freight||0));const sel=ui.qpPick[q.n]||QBPO_DEF[q.n]||'open';
+  return `<tr><td><b>QB ${q.n}</b><div class="sm muted">${fds(q.d)}</div></td><td>${esc(q.v)}${v?'':' <span class="chip warn">new vendor</span>'}</td><td class="sm">${q.L.map(l=>{const it=qpItem(l);return `<b>${l.q}</b> × ${esc(it?it.sku:l.t)}${it?'':' <span class="chip warn">new part</span>'}${l.rcv?` <span class="muted">(${l.rcv} received)</span>`:''}`}).join('<br>')}${q.freight?`<br><span class="muted">+ ${$m(q.freight)} freight</span>`:''}</td><td class="n">${$m(tot)}</td>
+  <td>${p?`<span class="chip ok">In ERP as ${esc(p.id)}</span><div class="sm muted">${esc(p.status)}</div>`:`<select data-qp="${q.n}" aria-label="How to add QB ${q.n}"><option value="open" ${sel==='open'?'selected':''}>Add: still coming</option><option value="rcv" ${sel==='rcv'?'selected':''}>Add: already received</option><option value="skip" ${sel==='skip'?'selected':''}>Don't add</option></select>`}</td></tr>`};
+ return `<section class="panel mb" id="qp-panel"><div class="ph"><h3>QuickBooks open POs (Dec 9)</h3><span class="sm muted">${R.length-miss.length} of ${R.length} already in the ERP</span>${miss.length?btn(`Add ${miss.length} missing PO${miss.length===1?'':'s'}`,'qp-add',{},'primary'):''}</div><div class="pb">
+ <p class="sm muted" style="margin-top:0">QuickBooks still shows these as open, but it was never updated when parts arrived. For each missing one, choose <b>still coming</b> (counts as on order) or <b>already received</b> (recorded as done, no stock added, since those parts were shipped long ago).</p>
+ <div class="tbl-wrap"><table><thead><tr><th>PO</th><th>Vendor</th><th>Lines</th><th class="n">Total</th><th>ERP</th></tr></thead><tbody>${R.map(row).join('')}</tbody></table></div></div></section>`}
+document.addEventListener('change',e=>{const n=e.target.dataset&&e.target.dataset.qp;if(n){ui.qpPick=ui.qpPick||{};ui.qpPick[n]=e.target.value}});
+A['qp-add']=()=>{const todo=QBPO.filter(q=>!qpMatch(q)).map(q=>({q,m:(ui.qpPick||{})[q.n]||QBPO_DEF[q.n]||'open'})).filter(x=>x.m!=='skip');if(!todo.length)return toast('Nothing to add.');
+ if(!confirmBox(`Add ${todo.length} purchase order${todo.length===1?'':'s'} from QuickBooks?\n\n${todo.map(x=>`QB ${x.q.n} ${x.q.v}: ${x.m==='open'?'still coming':'already received'}`).join('\n')}`))return;
+ let made=[];todo.forEach(({q,m})=>{let v=qpVendor(q.v);if(!v){const id='V-'+nextNum(S.vendors,x=>+String(x.id).split('-')[1],10);v={id,name:q.v,lead:null,contact:'',email:'',phone:''};S.vendors.push(v)}
+  const lines=q.L.map(l=>{let it=qpItem(l);if(!it){const sku=l.k==='PUMP 2'?'GE2X-PUMP':l.k.replace(/\s+/g,'-');it=item(sku);if(!it){it={sku,id:sku,name:l.t,desc:l.t,cat:'Uncategorized',type:'Inventory',vendor:v.id,cost:r2(l.amt/l.q),price:null,lead:null,min:0,max:0,onhand:0,alloc:0,loc:'',moq:null,url:'',usedIn:[],flags:[],row:null,src:[]};if(typeof itemFlags==='function')itemFlags(it);S.items.push(it)}}
+   const rec=m==='rcv'?l.q:(l.rcv||0);return{sku:it.sku,qty:l.q,cost:r2(l.amt/l.q),received:rec}});
+  const id='PO-'+nextNum(S.pos,x=>+String(x.id).split('-')[1],6000);const st=m==='rcv'?'Received':lines.some(l=>l.received>0)?'Partially received':'Sent';
+  S.pos.push({id,vendor:v.id,type:'Stock',date:q.d,exp:null,lines,status:st,qb:q.n,shipping:q.freight||0,note:`From QuickBooks PO ${q.n}${m==='rcv'?' (already received, no stock added)':''}`,sentOn:q.d});made.push(`${id} (QB ${q.n})`)});
+ log(`Added ${made.length} purchase orders from QuickBooks: ${made.join(', ')}`);save();rerender();toast(`Added ${made.length} PO${made.length===1?'':'s'} from QuickBooks`)};
+if(VIEWS.purchasing){const _vpQp=VIEWS.purchasing;VIEWS.purchasing=function(){const h=_vpQp.apply(this,arguments);try{const p=qpPanel();if(!p)return h;const k=h.indexOf('<section');return k<0?h+p:h.slice(0,k)+p+h.slice(k)}catch(e){return h}}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
