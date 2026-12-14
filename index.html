@@ -8956,6 +8956,21 @@ if(typeof aiFinal==='function'){const _aiFinDg=aiFinal;aiFinal=function(oid,dd,e
  if(o&&d&&d.lines&&d.lines.length){const w=dgCheck(o,d.lines);if(w&&!confirm(`Possible duplicate invoice\n\n${w}\n\nCreate this invoice anyway?`))return false}}catch(e){}return _aiFinDg.apply(this,arguments)}}
 
 </script>
+<script>/* custcc.js */
+/* custcc.js: per customer, "Also copy (CC)" addresses added to every email we write to them, an AP email for invoices,
+   and a Remove button on each contact in the customer window. */
+const ccList=s=>String(s||'').split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x));
+if(typeof M.cust==='function'){const _mcCc=M.cust;M.cust=function(id){const r=_mcCc.apply(this,arguments);try{const a=byId(S.accounts,id)||acct(id);const f=$('#mform');if(!a||!f)return r;
+ const em=f.querySelector('[name=email]');const box=document.createElement('div');box.innerHTML=`${fld('Also copy (CC) on every email to them',inp('ccEmails',(a.ccEmails||[]).join(', '),'placeholder="name@company.com, other@company.com"'))}${fld('Invoices go to (AP email, optional)',inp('apEmail',a.apEmail||'','type="email" placeholder="ap@company.com"'))}`;
+ const host=em&&em.closest('.field,label,div');if(host&&host.parentNode)host.parentNode.insertBefore(box,host.nextSibling);else f.prepend(box);
+ f.querySelectorAll('.sm b').forEach(b=>{const c=contactsOf(a.id).find(x=>x.name===b.textContent);if(!c||b.parentNode.querySelector('.ct-rm'))return;const x=document.createElement('button');x.type='button';x.className='link sm ct-rm';x.style.cssText='float:right;color:var(--alert,#dc2626)';x.textContent='Remove';x.onclick=()=>{if(!confirm(`Remove ${c.name} from ${a.name}'s contacts?`))return;S.contacts=S.contacts.filter(y=>y.id!==c.id);log(`Removed contact ${c.name} at ${a.name}`);save();b.parentNode.remove();toast('Contact removed')};b.parentNode.prepend(x)});
+ f.addEventListener('submit',()=>{const cc=ccList(f.querySelector('[name=ccEmails]').value),ap=f.querySelector('[name=apEmail]').value.trim().toLowerCase();
+  const ch=[];if(cc.join(',')!==(a.ccEmails||[]).join(','))ch.push({f:'Also copy (CC)',from:(a.ccEmails||[]).join(', ')||'blank',to:cc.join(', ')||'blank'});if(ap!==(a.apEmail||''))ch.push({f:'AP email',from:a.apEmail||'blank',to:ap||'blank'});
+  if(!ch.length)return;a.ccEmails=cc;a.apEmail=ap;log(`Updated customer ${a.name}`,ch);save()},true)}catch(e){}return r}}
+if(typeof cpOpen==='function'){const _cpoCc=cpOpen;cpOpen=function(pre){const r=_cpoCc.apply(this,arguments);try{setTimeout(()=>{const id=(pre&&pre.acct)||CP.acct;const a=id&&acct(id);if(!a||!(a.ccEmails||[]).length)return;
+ const have=new Set([...CP.to,...CP.cc].map(x=>String(x).toLowerCase()));const add=a.ccEmails.filter(x=>!have.has(x));if(!add.length)return;CP.cc=[...CP.cc,...add];CP.showCc=true;if(typeof cpRender==='function')cpRender()},0)}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
