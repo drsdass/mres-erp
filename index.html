@@ -8971,6 +8971,22 @@ if(typeof cpOpen==='function'){const _cpoCc=cpOpen;cpOpen=function(pre){const r=
  const have=new Set([...CP.to,...CP.cc].map(x=>String(x).toLowerCase()));const add=a.ccEmails.filter(x=>!have.has(x));if(!add.length)return;CP.cc=[...CP.cc,...add];CP.showCc=true;if(typeof cpRender==='function')cpRender()},0)}catch(e){}return r}}
 
 </script>
+<script>/* wfpay.js */
+/* wfpay.js: "Pay at Wells Fargo" panel in the Pay window. Wells Fargo can't be pre-filled from another site,
+   so this gives one-click copies of the payee, amount and memo, opens Wells Fargo in a new tab,
+   and fills the ERP's record (ACH, today, the invoice # as reference) for when you come back. */
+function wfCopy(t,el){const done=()=>{if(el){const w=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=w,1400)}};
+ try{navigator.clipboard.writeText(String(t)).then(done,()=>{prompt('Copy this:',t)})}catch(e){prompt('Copy this:',t)}}
+if(typeof M.payBill==='function'){const _pbWf=M.payBill;M.payBill=function(kind,id){const r=_pbWf.apply(this,arguments);try{const f=$('#mform');const b=kind==='po'?byId(S.bills,id):bkX().find(x=>x.id===id);if(!f||!b)return r;
+ const who=kind==='po'?vend(b.vendor).name:b.payee,amt=r2(bkBal(b)).toFixed(2),memo=[b.ref?'Inv '+b.ref:b.id,'Mass Renewable Energy Solutions'].join(' · ');
+ const row=(lab,val,k)=>`<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line,#eee)"><span class="sm muted" style="width:70px">${lab}</span><b class="sm" style="flex:1;overflow-wrap:anywhere">${esc(val)}</b><button type="button" class="btn sm wf-cp" data-v="${esc(val)}">Copy</button></div>`;
+ const fgW=f.querySelector('.fg')||f;fgW.insertAdjacentHTML(fgW===f?'afterbegin':'beforebegin',`<div class="panel mb" id="wf-pay" style="padding:10px 14px;border-left:4px solid #d71e28"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>Pay at Wells Fargo</b><a class="btn sm primary" id="wf-go" href="https://www.wellsfargo.com/" target="_blank" rel="noopener">Open Wells Fargo ↗</a></div>
+  <div class="sm muted" style="margin:4px 0 6px">Copy each item into Wells Fargo's ACH or Bill Pay screen. Clicking <b>Open Wells Fargo</b> also copies the amount.</div>${row('Pay to',who)}${row('Amount',amt)}${row('Memo',memo)}${b.due?`<div class="sm muted" style="padding-top:5px">Due ${fd(b.due)}</div>`:''}
+  <div class="sm" style="margin-top:6px">After it's sent, put Wells Fargo's confirmation # below and click <b>Record payment</b>.</div></div>`);
+ $$('.wf-cp',f).forEach(x=>x.onclick=()=>wfCopy(x.dataset.v,x));const go=$('#wf-go',f);if(go)go.addEventListener('click',()=>wfCopy(amt));
+ const m=f.querySelector('[name=method]');if(m)m.value='ACH';const ref=f.querySelector('[name=ref]');if(ref)ref.placeholder='Wells Fargo confirmation #'}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
