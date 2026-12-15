@@ -8656,7 +8656,7 @@ A['bm-make']=async d=>{const em=(d.em&&byId(S.emails||[],d.em))||bmEmail();toast
   if(acct&&a){a.value=acct;a.dispatchEvent(new Event('change',{bubbles:true}))}if(m&&P.total){m.value=P.total.toFixed(2);m.dispatchEvent(new Event('input',{bubbles:true}))}if(me&&P.po)me.value=`PO ${P.po}`}
  const miss=[!payee&&'vendor',!P.num&&'invoice #',!P.total&&'total',!P.date&&'date'].filter(Boolean);
  f.querySelector('.fg').insertAdjacentHTML('afterbegin',`<div class="f full note" style="${miss.length?'background:var(--warn-soft,#fef3c7)':''}">${ic('file',14)} Filled in from <b>${esc(d.name||'the PDF')}</b>${P.po?`, PO <b>${esc(P.po)}</b>`:''}. ${miss.length?`Couldn’t find the ${miss.join(', ')}: please fill ${miss.length===1?'it':'them'} in.`:'Check the amount and category before saving.'}</div>`);
- f.addEventListener('submit',()=>setTimeout(()=>{if(!$('#mform')){bmSeen()[d.path]=TODAY;if(em)log(`Entered the bill from ${payee||'a vendor'} emailed ${fd(String(em.received||em.date||TODAY).slice(0,10))}`);save()}},300),{capture:true})};
+ const xbN=bkX().length;f.addEventListener('submit',()=>setTimeout(()=>{if(!$('#mform')){bmSeen()[d.path]=TODAY;try{const nb=bkX().slice(xbN).find(x=>x.kind==='Bill');if(nb)nb.pdf=d.path}catch(e){}if(em)log(`Entered the bill from ${payee||'a vendor'} emailed ${fd(String(em.received||em.date||TODAY).slice(0,10))}`);save()}},300),{capture:true})};
 A['bm-skip']=d=>{bmSeen()[d.path]='skip';save();rerender()};
 /* the button next to each PDF attachment in a thread */
 function bmButtons(){document.querySelectorAll('[data-action="att-open"]').forEach(b=>{const p=b.dataset.path||'';if(!/\.pdf$/i.test(p)&&!/\.pdf/i.test(b.textContent))return;if(b.nextElementSibling&&b.nextElementSibling.dataset&&b.nextElementSibling.dataset.action==='bm-make')return;
@@ -8972,19 +8972,47 @@ if(typeof cpOpen==='function'){const _cpoCc=cpOpen;cpOpen=function(pre){const r=
 
 </script>
 <script>/* wfpay.js */
-/* wfpay.js: "Pay at Wells Fargo" panel in the Pay window. Wells Fargo can't be pre-filled from another site,
-   so this gives one-click copies of the payee, amount and memo, opens Wells Fargo in a new tab,
-   and fills the ERP's record (ACH, today, the invoice # as reference) for when you come back. */
+/* wfpay.js: "Pay at Wells Fargo" panel in the Pay window. Wells Fargo can't be pre-filled from another site, so this gives
+   one-click copies (letters, numbers and spaces only, which is all Wells Fargo accepts), opens Wells Fargo in a new tab, and
+   (owners only) reads the routing and account numbers off the vendor's invoice PDF on request. Bank numbers are never saved. */
+const wfClean=s=>String(s||'').replace(/[-\/.#&'’,]/g,'').replace(/[^A-Za-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
 function wfCopy(t,el){const done=()=>{if(el){const w=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=w,1400)}};
  try{navigator.clipboard.writeText(String(t)).then(done,()=>{prompt('Copy this:',t)})}catch(e){prompt('Copy this:',t)}}
+const wfAba=r=>{if(!/^\d{9}$/.test(r))return false;const d=r.split('').map(Number);return (3*(d[0]+d[3]+d[6])+7*(d[1]+d[4]+d[7])+(d[2]+d[5]+d[8]))%10===0};
+function wfBank(T){const t=T.join('\n');const out={};
+ const rt=t.match(/(?:routing|ABA|RTN|transit|R\/T)[^0-9\n]{0,40}(\d{9})\b/i);if(rt&&wfAba(rt[1]))out.routing=rt[1];
+ if(!out.routing){const any=(t.match(/\b\d{9}\b/g)||[]).filter(wfAba);if(any.length===1)out.routing=any[0]}
+ const ac=t.match(/(?:account|acct)\s*(?:number|no\.?|num|#)?\s*[:#]?\s*([0-9][0-9 \-]{3,22}[0-9])/i);if(ac){const a=ac[1].replace(/\D/g,'');if(a!==out.routing&&a.length>=4&&a.length<=17)out.account=a}
+ const bk=t.match(/\b(?:bank(?: name)?)\s*[:\-]\s*([A-Za-z][A-Za-z .&]{2,40})/i);if(bk)out.bank=bk[1].trim();return out}
+async function wfPdfFor(b,payee){if(b.pdf)return [b.pdf];const P=[];const pk=String(payee||'').toLowerCase().slice(0,6);
+ (S.emails||[]).forEach(m=>{const who=String((m.company||'')+' '+(m.fromName||'')+' '+(m.from||'')).toLowerCase();if(pk&&!who.includes(pk))return;(m.thread||[]).forEach(x=>(x.att||[]).forEach(a=>{if(a&&a.path&&/\.pdf$/i.test(a.name||a.path))P.push({p:a.path,hit:b.ref&&String(a.name||'').includes(b.ref)})}))});
+ return P.sort((a,c)=>(c.hit?1:0)-(a.hit?1:0)).slice(0,6).map(x=>x.p)}
+async function wfRead(b,payee,box){box.innerHTML='<span class="sm muted">Reading the invoice…</span>';try{const paths=await wfPdfFor(b,payee);if(!paths.length)throw new Error('no invoice PDF from this vendor is in the ERP');
+ for(const path of paths){const {data,error}=await CLOUD.storage.from('erp-mail').createSignedUrl(path,120);if(error)continue;const blob=await (await fetch(data.signedUrl)).blob();const T=(await qbPdfPages(blob)).flat().map(r=>r.t);
+  if(b.ref&&paths.length>1&&!T.join(' ').includes(b.ref))continue;const k=wfBank(T);if(k.routing||k.account){box.innerHTML=wfRows([k.bank&&['Bank',wfClean(k.bank)],k.routing&&['Routing',k.routing],k.account&&['Account',k.account]].filter(Boolean))+
+  `<div class="sm" style="color:#b45309;margin-top:6px">Read from the invoice PDF and not saved anywhere. If these differ from what Wells Fargo already has for this vendor, call the vendor at a number you already know before paying.</div>`;wfWire(box);return}}
+ box.innerHTML='<span class="sm muted">No routing or account number found on the invoice. Use the details already saved in Wells Fargo, or ask the vendor.</span>'}catch(e){box.innerHTML=`<span class="sm muted">Couldn't read bank details: ${esc(e.message||String(e))}.</span>`}}
+const wfRows=L=>L.map(([lab,val])=>`<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line,#eee)"><span class="sm muted" style="width:70px">${lab}</span><b class="sm" style="flex:1;overflow-wrap:anywhere">${esc(val)}</b><button type="button" class="btn sm wf-cp" data-v="${esc(val)}">Copy</button></div>`).join('');
+const wfWire=el=>$$('.wf-cp',el).forEach(x=>x.onclick=()=>wfCopy(x.dataset.v,x));
 if(typeof M.payBill==='function'){const _pbWf=M.payBill;M.payBill=function(kind,id){const r=_pbWf.apply(this,arguments);try{const f=$('#mform');const b=kind==='po'?byId(S.bills,id):bkX().find(x=>x.id===id);if(!f||!b)return r;
- const who=kind==='po'?vend(b.vendor).name:b.payee,amt=r2(bkBal(b)).toFixed(2),memo=[b.ref?'Inv '+b.ref:b.id,'Mass Renewable Energy Solutions'].join(' · ');
- const row=(lab,val,k)=>`<div style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid var(--line,#eee)"><span class="sm muted" style="width:70px">${lab}</span><b class="sm" style="flex:1;overflow-wrap:anywhere">${esc(val)}</b><button type="button" class="btn sm wf-cp" data-v="${esc(val)}">Copy</button></div>`;
+ const who=kind==='po'?vend(b.vendor).name:b.payee,amt=r2(bkBal(b)).toFixed(2),memo=wfClean([b.ref?'Inv '+b.ref:b.id,'Mass Renewable Energy Solutions'].join(' '));const own=!(typeof isOwner==='function')||isOwner();
  const fgW=f.querySelector('.fg')||f;fgW.insertAdjacentHTML(fgW===f?'afterbegin':'beforebegin',`<div class="panel mb" id="wf-pay" style="padding:10px 14px;border-left:4px solid #d71e28"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>Pay at Wells Fargo</b><a class="btn sm primary" id="wf-go" href="https://www.wellsfargo.com/" target="_blank" rel="noopener">Open Wells Fargo ↗</a></div>
-  <div class="sm muted" style="margin:4px 0 6px">Copy each item into Wells Fargo's ACH or Bill Pay screen. Clicking <b>Open Wells Fargo</b> also copies the amount.</div>${row('Pay to',who)}${row('Amount',amt)}${row('Memo',memo)}${b.due?`<div class="sm muted" style="padding-top:5px">Due ${fd(b.due)}</div>`:''}
+  <div class="sm muted" style="margin:4px 0 6px">Copy each item into Wells Fargo's ACH or Bill Pay screen. Clicking <b>Open Wells Fargo</b> also copies the amount.</div>${wfRows([['Pay to',wfClean(who)],['Amount',amt],['Memo',memo]])}
+  ${own?`<div id="wf-bank" style="margin-top:6px"><button type="button" class="btn sm" id="wf-rb">Get routing and account # from the invoice</button></div>`:''}${b.due?`<div class="sm muted" style="padding-top:5px">Due ${fd(b.due)}</div>`:''}
   <div class="sm" style="margin-top:6px">After it's sent, put Wells Fargo's confirmation # below and click <b>Record payment</b>.</div></div>`);
- $$('.wf-cp',f).forEach(x=>x.onclick=()=>wfCopy(x.dataset.v,x));const go=$('#wf-go',f);if(go)go.addEventListener('click',()=>wfCopy(amt));
+ wfWire($('#wf-pay',f));const go=$('#wf-go',f);if(go)go.addEventListener('click',()=>wfCopy(amt));const rb=$('#wf-rb',f);if(rb)rb.onclick=()=>wfRead(b,who,$('#wf-bank',f));
  const m=f.querySelector('[name=method]');if(m)m.value='ACH';const ref=f.querySelector('[name=ref]');if(ref)ref.placeholder='Wells Fargo confirmation #'}catch(e){}return r}}
+
+</script>
+<script>/* lookfix.js */
+/* lookfix.js: Look up treats the letter O and the digit 0 as the same in order numbers (WECS writes P0333187 and PO333187),
+   and ignores spaces, # and dashes. */
+const lfKey=s=>String(s||'').toUpperCase().replace(/[\s#\-.]/g,'').replace(/O/g,'0');
+function lfFind(q){const k=lfKey(q);if(k.length<5)return null;const pick=v=>v&&lfKey(v)===k;
+ for(const o of S.orders||[]){for(const v of [o.cpo,o.endPo,o.so])if(pick(v))return String(v)}
+ for(const p of S.pos||[]){for(const v of [p.id,p.qb,p.vendorRef])if(pick(v))return String(v)}
+ for(const i of S.invoices||[])if(pick(i.id))return String(i.id);return null}
+if(VIEWS.lookup){const _vlLf=VIEWS.lookup;VIEWS.lookup=function(id){try{const q=String(id||'').trim();if(q){const hit=lfFind(q);if(hit&&hit!==q)return _vlLf.call(this,hit)}}catch(e){}return _vlLf.apply(this,arguments)}}
 
 </script>
 <script>/* secure.js */
