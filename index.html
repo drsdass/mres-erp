@@ -9015,6 +9015,114 @@ function lfFind(q){const k=lfKey(q);if(k.length<5)return null;const pick=v=>v&&l
 if(VIEWS.lookup){const _vlLf=VIEWS.lookup;VIEWS.lookup=function(id){try{const q=String(id||'').trim();if(q){const hit=lfFind(q);if(hit&&hit!==q)return _vlLf.call(this,hit)}}catch(e){}return _vlLf.apply(this,arguments)}}
 
 </script>
+<script>/* qview.js */
+/* qview.js: Quick view. Click a row for a purchase order, sales order or invoice (on any list) and a pop-up shows the
+   whole story: what's received or shipped, what's still waiting, dates, invoices, payments, tracking and related emails.
+   It sits on top of the page, so closing it puts you right back where you were (in the middle of an email, a list...).
+   Ctrl/Cmd-click still opens the full page. When reading an email, every PO, SO or invoice number in it shows as a chip
+   above the message: click one for the same pop-up without leaving the email. */
+const qvEsc=s=>esc(String(s==null?'':s));
+const qvK=s=>(typeof lfKey==='function'?lfKey(s):String(s||'').toUpperCase().replace(/[\s#\-.]/g,'').replace(/O/g,'0'));
+const qvD=s=>s?fd(String(s).slice(0,10)):'–';
+function qvBar(done,total,c){const p=total>0?Math.min(100,Math.round(done/total*100)):0;return `<div style="height:6px;background:var(--line,#e5e7eb);border-radius:4px;overflow:hidden;min-width:60px"><div style="height:100%;width:${p}%;background:${c||'#16a34a'}"></div></div>`}
+function qvEmails(keys){const K=keys.map(qvK).filter(k=>k.length>=4);if(!K.length)return [];
+ return (S.emails||[]).filter(m=>{if(!m||m.deleted)return false;const t=qvK((m.subject||'')+' '+(m.thread||[]).map(x=>(x.body||'').slice(0,4000)).join(' '));return K.some(k=>t.includes(k))})
+  .sort((a,b)=>String((b.thread||[]).slice(-1)[0]?.t||b.received||'').localeCompare(String((a.thread||[]).slice(-1)[0]?.t||a.received||''))).slice(0,8)}
+function qvMailList(L){if(!L.length)return '<p class="sm muted">No emails mention it.</p>';
+ return L.map(m=>{const last=(m.thread||[]).slice(-1)[0]||{};return `<a href="#/inbox/${qvEsc(m.id)}" class="qv-mail" style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line,#eee);text-decoration:none;color:inherit"><span class="sm muted" style="width:80px;flex:none">${qvD(last.t||m.received)}</span><span class="sm" style="flex:1"><b>${qvEsc(m.subject||'(no subject)')}</b><br><span class="muted">${qvEsc(m.fromName||m.from||'')}</span></span></a>`}).join('')}
+const qvSec=(t,h)=>`<h4 style="margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b7280)">${t}</h4>${h}`;
+const qvKpi=(lab,val,sub,c)=>`<div style="flex:1;min-width:110px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px"><div class="sm muted">${lab}</div><div style="font-size:20px;font-weight:700;${c?'color:'+c:''}">${val}</div>${sub?`<div class="sm muted">${sub}</div>`:''}</div>`;
+
+/* ---------- purchase order ---------- */
+function qvPO(p){const v=vend(p.vendor);const L=p.lines||[];const ord=sum(L,l=>+l.qty||0),rec=sum(L,l=>+l.received||0),wait=Math.max(0,ord-rec);
+ const tot=sum(L,l=>(+l.qty||0)*(+l.cost||0))+(+p.shipping||0);const late=p.exp&&wait>0&&dd(p.exp)<0;
+ const R=(S.receiving||[]).filter(r=>r.po===p.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const B=(S.bills||[]).filter(b=>b.ref===p.id);
+ const lines=`<table class="tbl" style="width:100%"><thead><tr><th>Part</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Waiting</th><th style="width:90px"></th><th class="n">Cost</th></tr></thead><tbody>${L.map(l=>{const it=item(l.sku)||{};const w=Math.max(0,(+l.qty||0)-(+l.received||0));
+  return `<tr><td><b>${qvEsc(l.sku)}</b><div class="sm muted">${qvEsc(it.desc||it.name||'')}</div></td><td class="n">${num(+l.qty||0)}</td><td class="n">${num(+l.received||0)}</td><td class="n" style="${w?'color:#b45309;font-weight:700':''}">${num(w)}</td><td>${qvBar(+l.received||0,+l.qty||0)}</td><td class="n">${$m(+l.cost||0)}</td></tr>`}).join('')}</tbody></table>`;
+ const rc=R.length?`<table class="tbl" style="width:100%"><tbody>${R.map(r=>`<tr><td class="sm">${qvD(r.date)}</td><td class="sm">${num(r.qty)} × ${qvEsc(r.sku)}</td><td class="sm muted">${qvEsc(r.cond||'')}${r.by?' · '+qvEsc(r.by):''}</td></tr>`).join('')}</tbody></table>`:'<p class="sm muted">Nothing received in the ERP yet.</p>';
+ const bl=B.length?B.map(b=>`<div class="sm" style="padding:4px 0">${qvEsc(b.id)} · ${$m(b.amount)} · ${bkBal(b)<0.005?'<span style="color:#16a34a">paid</span>':'<b>'+$m(bkBal(b))+' to pay</b>'+(b.due?' by '+qvD(b.due):'')}</div>`).join(''):'<p class="sm muted">No bill yet.</p>';
+ const waitingOn=(S.orders||[]).filter(o=>isOpen(o)&&o.lines.some(l=>rem(l)>0&&L.some(x=>x.sku===l.sku&&(+x.qty||0)>(+x.received||0))));
+ const so=waitingOn.length?waitingOn.slice(0,8).map(o=>`<div class="sm" style="padding:3px 0"><a class="link" href="${oHref(o)}">${qvEsc(oLabel(o))}</a> · ${qvEsc(aname(o.acct))} · PO ${qvEsc(o.cpo||'')}</div>`).join(''):'<p class="sm muted">No open sales orders are waiting on these parts.</p>';
+ return {title:`${qvEsc(p.id)} · ${qvEsc(v.name)}`,sub:`${chip(p.status)}${p.qb?` <span class="chip plain">QB ${qvEsc(p.qb)}</span>`:''}${p.vendorRef?` <span class="chip plain">Vendor # ${qvEsc(p.vendorRef)}</span>`:''}`,
+  body:`<div style="display:flex;gap:10px;flex-wrap:wrap">${qvKpi('Ordered',num(ord),qvD(p.date))}${qvKpi('Received',num(rec),p.received?'last '+qvD(p.received):'',rec?'#16a34a':'')}${qvKpi('Still waiting',num(wait),p.exp?(late?'was due ':'due ')+qvD(p.exp):'no date',wait?(late?'#dc2626':'#b45309'):'')}${qvKpi('Total',$m(tot),p.shipping?'incl. '+$m(p.shipping)+' shipping':'')}</div>
+   ${qvSec('Lines',lines)}${qvSec('Receipts',rc)}${qvSec('Bills',bl)}${qvSec('Sales orders waiting on these parts',so)}${qvSec('Emails',qvMailList(qvEmails([p.id,p.vendorRef,p.qb&&('PO '+p.qb)].filter(Boolean))))}${String(p.note||'').trim()?qvSec('Note',`<p class="sm">${qvEsc(p.note)}</p>`):''}`,
+  acts:`${['Sent','Partially received'].includes(p.status)?btn('Receive','po-receive',{id:p.id},'primary'):''}${btn('Edit','po-edit',{id:p.id})}`}}
+
+/* ---------- sales order ---------- */
+function qvOrder(o){const c=acct(o.acct)||{};const L=o.lines||[];const ord=sum(L,l=>+l.qty||0),sh=sum(L,l=>+l.shipped||0);
+ const I=(S.invoices||[]).filter(i=>i&&i.ref===o.id);const live=I.filter(i=>!i.voided);const billed=sum(live,i=>+i.amount||0),owed=sum(live,i=>bkBal(i));
+ const SH=(S.shipments||[]).filter(x=>x.order===o.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const lines=`<table class="tbl" style="width:100%"><thead><tr><th>Part</th><th class="n">Ordered</th><th class="n">Shipped</th><th class="n">Still to ship</th><th style="width:90px"></th><th class="n">On hand</th><th class="n">Price</th></tr></thead><tbody>${L.map(l=>{const it=item(l.sku)||{};const r=rem(l);
+  return `<tr><td><b>${qvEsc(l.sku)}</b><div class="sm muted">${qvEsc(it.desc||it.name||'')}</div></td><td class="n">${num(+l.qty||0)}</td><td class="n">${num(+l.shipped||0)}</td><td class="n" style="${r?'color:#b45309;font-weight:700':''}">${num(r)}</td><td>${qvBar(+l.shipped||0,+l.qty||0)}</td><td class="n">${num(it.onhand||0)}</td><td class="n">${$m(+l.price||0)}</td></tr>`}).join('')}</tbody></table>`;
+ const shp=SH.length?`<table class="tbl" style="width:100%"><tbody>${SH.map(x=>`<tr><td class="sm">${qvD(x.date)}</td><td class="sm">${num(x.qty)} × ${qvEsc(x.sku)}</td><td class="sm">${qvEsc(x.carrier||'')} ${x.tracking?`<b>${qvEsc(x.tracking)}</b> <button type="button" class="link sm qv-cp" data-v="${qvEsc(x.tracking)}">Copy</button>`:'<span class="muted">no tracking</span>'}</td></tr>`).join('')}</tbody></table>`:'<p class="sm muted">Nothing shipped in the ERP yet.</p>';
+ const inv=I.length?`<table class="tbl" style="width:100%"><tbody>${I.map(i=>`<tr><td><b>${qvEsc(i.id)}</b></td><td class="sm">${qvD(i.issued)}</td><td class="n">${$m(i.voided?0:i.amount)}</td><td class="sm">${i.voided?'<span class="muted">Void</span>':bkBal(i)<0.005?'<span style="color:#16a34a">Paid</span>':`<b>${$m(bkBal(i))} due</b> ${i.due?qvD(i.due):''}`}</td><td class="sm muted">${i.sentOn?'Sent '+qvD(i.sentOn):(Array.isArray(i.lines)&&!i.voided?'<span style="color:#dc2626">Not emailed</span>':'')}</td></tr>`).join('')}</tbody></table>`:'<p class="sm muted">No invoice yet.</p>';
+ const dates=Object.entries(o.dates||{}).filter(([k,v])=>v).map(([k,v])=>`<span class="chip plain">${qvEsc(k)} ${qvD(v)}</span>`).join(' ');
+ const next=typeof nextAction==='function'?nextAction(o):null;
+ return {title:`${qvEsc(oLabel(o))} · ${qvEsc(c.name||aname(o.acct))}`,sub:`${chip(o.status)} <span class="chip plain">PO ${qvEsc(o.cpo||'–')}</span>${o.endPo?` <span class="chip plain">End PO ${qvEsc(o.endPo)}</span>`:''}`,
+  body:`<div style="display:flex;gap:10px;flex-wrap:wrap">${qvKpi('Ordered',num(ord),qvD(o.date))}${qvKpi('Shipped',num(sh),SH[0]?'last '+qvD(SH[0].date):'',sh?'#16a34a':'')}${qvKpi('Still to ship',num(ord-sh),o.expected?'expected '+qvD(o.expected):'',ord-sh?'#b45309':'')}${qvKpi('Invoiced',$m(billed),owed>0.005?$m(owed)+' unpaid':(billed?'all paid':''),owed>0.005?'#b45309':'')}</div>
+   ${dates?`<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">${dates}</div>`:''}
+   ${qvSec('Lines',lines)}${qvSec('Shipments and tracking',shp)}${qvSec('Invoices',inv)}${qvSec('Emails',qvMailList(qvEmails([o.cpo,o.so,o.endPo].filter(Boolean))))}${String(o.notes||'').trim()?qvSec('Notes',`<p class="sm">${qvEsc(o.notes)}</p>`):''}`,
+  acts:`${next?btn(next[0],next[1],{id:o.id},'primary'):''}<a class="btn" href="${oHref(o)}" data-qv-full>Open full order</a>`}}
+
+/* ---------- invoice ---------- */
+function qvInv(i){const o=byId(S.orders,i.ref);let L=[];try{L=iiLines(i)}catch(e){}const P=i.pays||[];
+ const lines=L.length?`<table class="tbl" style="width:100%"><tbody>${L.map(x=>`<tr><td class="sm">${x.q!=null?num(x.q)+' × ':''}<b>${qvEsc(x.sku||'')}</b> ${qvEsc(x.name||'')}</td><td class="n sm">${x.amt!=null?$m(x.amt):''}</td></tr>`).join('')}</tbody></table>`:'<p class="sm muted">No line detail (older invoice).</p>';
+ const pays=P.length?P.map(p=>`<div class="sm" style="padding:3px 0">${qvD(p.date)} · ${$m(p.amt)} · ${qvEsc(p.method||'')}</div>`).join(''):'<p class="sm muted">No payments yet.</p>';
+ const bal=bkBal(i);
+ return {title:`Invoice ${qvEsc(i.id)} · ${qvEsc(aname(i.acct))}`,sub:`${i.voided?chip('Void','plain'):bal<0.005?chip('Paid','ok'):chip('Open')}${o?` <span class="chip plain">${qvEsc(oLabel(o))} · PO ${qvEsc(o.cpo||'')}</span>`:''}`,
+  body:`<div style="display:flex;gap:10px;flex-wrap:wrap">${qvKpi('Amount',$m(i.voided?0:i.amount),'issued '+qvD(i.issued))}${qvKpi('Balance',$m(i.voided?0:bal),i.due?'due '+qvD(i.due):'',bal>0.005&&!i.voided?'#b45309':'#16a34a')}${qvKpi('Emailed',i.sentOn?qvD(i.sentOn):'–','')}</div>
+   ${qvSec('Lines',lines)}${qvSec('Payments',pays)}${qvSec('Emails',qvMailList(qvEmails(['invoice '+i.id,o&&o.cpo].filter(Boolean))))}`,
+  acts:o?`<a class="btn" href="${oHref(o)}" data-qv-full>Open the order</a>`:''}}
+
+/* ---------- the pop-up ---------- */
+let QV=null;
+function qvOpen(kind,id){const x=kind==='po'?byId(S.pos,id):kind==='order'?byId(S.orders,id):byId(S.invoices,id);if(!x)return false;
+ const v=kind==='po'?qvPO(x):kind==='order'?qvOrder(x):qvInv(x);QV={kind,id};
+ let el=document.getElementById('qv');if(!el){el=document.createElement('div');el.id='qv';document.body.appendChild(el)}
+ el.innerHTML=`<div class="qv-back" style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9000"></div><aside role="dialog" aria-label="Quick view" style="position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);background:var(--bg,#fff);color:inherit;z-index:9001;box-shadow:-8px 0 30px rgba(0,0,0,.2);display:flex;flex-direction:column">
+  <header style="padding:16px 20px;border-bottom:1px solid var(--line,#e5e7eb);display:flex;gap:12px;align-items:flex-start"><div style="flex:1"><div style="font-size:18px;font-weight:700">${v.title}</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${v.sub}</div></div><button type="button" class="btn sm qv-x" aria-label="Close">✕</button></header>
+  <div style="padding:12px 20px 20px;overflow:auto;flex:1">${v.body}</div>
+  <footer style="padding:12px 20px;border-top:1px solid var(--line,#e5e7eb);display:flex;gap:8px;justify-content:flex-end">${v.acts||''}<button type="button" class="btn qv-x">Close</button></footer></aside>`;
+ el.querySelectorAll('.qv-x,.qv-back').forEach(b=>b.onclick=qvClose);
+ el.querySelectorAll('.qv-cp').forEach(b=>b.onclick=()=>{try{navigator.clipboard.writeText(b.dataset.v);b.textContent='Copied ✓'}catch(e){}});
+ el.querySelectorAll('[data-qv-full]').forEach(a=>a.addEventListener('click',()=>qvClose()));
+ el.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>setTimeout(qvClose,0)));
+ el.querySelectorAll('.qv-mail').forEach(a=>a.addEventListener('click',e=>{const id=decodeURIComponent(a.getAttribute('href').slice(8));if(typeof pkOpen==='function'&&byId(S.emails,id)){e.preventDefault();e.stopPropagation();qvClose();pkOpen('email',id)}else qvClose()}));
+ return true}
+function qvClose(){const el=document.getElementById('qv');if(el)el.innerHTML='';QV=null}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&QV)qvClose()});
+
+/* which record a list row is about */
+function qvRowTarget(row){const href=row.getAttribute('data-href')||'';
+ if(href.startsWith('#/sales/')){const id=decodeURIComponent(href.slice(8));if(byId(S.orders,id))return ['order',id]}
+ const txt=row.innerText||'';
+ const po=(txt.match(/\bPO-\d{3,6}\b/)||[])[0];if(po&&byId(S.pos,po))return ['po',po];
+ const r=(typeof parse==='function'?parse().r:'')||'';
+ if(/finance|money|receiv/.test(r)||/^#\/finance/.test(location.hash)){const b=row.querySelector('td b');const n=b&&b.textContent.trim();if(n&&byId(S.invoices,n))return ['inv',n]}
+ return null}
+document.addEventListener('click',e=>{try{if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;const t=e.target;
+ if(t.closest('#qv,#modal-root,button,a,input,select,textarea,label,[data-action],summary'))return;
+ const row=t.closest('tr');if(!row||!row.closest('#view')||row.closest('thead'))return;
+ const hit=qvRowTarget(row);if(!hit)return;e.preventDefault();e.stopImmediatePropagation();qvOpen(hit[0],hit[1])}catch(err){}},true);
+
+/* email reading pane: every PO / SO / invoice number in the email becomes a chip */
+function qvRefs(m){const txt=[m.subject||'',...(m.thread||[]).map(x=>(x.body||'').slice(0,6000))].join(' ');const out=[],seen=new Set();
+ const add=(k,id,label,info)=>{const key=k+':'+id;if(seen.has(key))return;seen.add(key);out.push({k,id,label,info})};
+ const toks=new Set((txt.match(/\b[A-Za-z]{0,3}[-#\s]?\d{4,10}\b/g)||[]).map(qvK).filter(k=>k.length>=5));
+ const has=v=>v&&toks.has(qvK(v));
+ (S.orders||[]).forEach(o=>{if(has(o.cpo)||has(o.so)||has(o.endPo)||(o.so&&has('SO'+o.so))){const ord=sum(o.lines,l=>+l.qty||0),sh=sum(o.lines,l=>+l.shipped||0);
+  const inv=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided);const owe=sum(inv,i=>bkBal(i));
+  add('order',o.id,`${o.cpo?'PO '+o.cpo:oLabel(o)}`,`${oLabel(o)} · ${o.status} · shipped ${num(sh)}/${num(ord)}${inv.length?' · '+inv.map(i=>i.id).join(', ')+(owe>0.005?' unpaid':' paid'):''}`)}});
+ (S.pos||[]).forEach(p=>{if(has(p.id)||has(p.vendorRef)){const ord=sum(p.lines,l=>+l.qty||0),rec=sum(p.lines,l=>+l.received||0);add('po',p.id,p.id,`${vend(p.vendor).name} · received ${num(rec)}/${num(ord)}${p.exp&&rec<ord?' · due '+qvD(p.exp):''}`)}});
+ const iv=txt.match(/invoice\s*(?:#|no\.?|number)?\s*:?\s*(\d{4,6})/ig)||[];iv.forEach(s=>{const n=(s.match(/(\d{4,6})/)||[])[1];const i=n&&byId(S.invoices,n);if(i)add('inv',i.id,'Invoice '+i.id,`${$m(i.amount)} · ${i.voided?'void':bkBal(i)<0.005?'paid':$m(bkBal(i))+' due'}`)});
+ return out.slice(0,8)}
+{const _rQv=render;render=function(){const r=_rQv.apply(this,arguments);try{if(parse().r!=='inbox')return r;const {id}=parse();const m=id&&byId(S.emails,id);if(!m||$('#view #qv-refs'))return r;
+ const R=qvRefs(m);if(!R.length)return r;const anchor=$('#view .em-acts')||$('#view form[data-form="reply"]');if(!anchor)return r;
+ anchor.insertAdjacentHTML('beforebegin',`<div id="qv-refs" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px">${R.map(x=>`<button type="button" class="qv-ref" data-k="${x.k}" data-id="${qvEsc(x.id)}" style="text-align:left;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${x.k==='po'?'#7c3aed':x.k==='inv'?'#0ea5e9':'#f59e0b'};border-radius:8px;padding:6px 10px;background:var(--panel,#fff);cursor:pointer"><b class="sm">${qvEsc(x.label)}</b><div class="sm muted">${qvEsc(x.info)}</div></button>`).join('')}</div>`);
+ $$('#qv-refs .qv-ref').forEach(b=>b.onclick=()=>qvOpen(b.dataset.k,b.dataset.id))}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
