@@ -4798,7 +4798,7 @@ async function startWithSession(session){gate('<p class="muted" style="margin:0"
   cl.forEach(e=>{if(cr[e.id]===undefined&&!S.emails.some(x=>x.id===e.id))S.emails.push(e)});
   if('emails' in base){migrateKv=true;if(!mail.length&&Array.isArray(kvMail))S.emails=kvMail}}
  boot2()}
-function boot2(){if(!S.emails)S.emails=[];ensureSales();ensureSourcing();upgradeRFQ();ensureGL();seedAliRFQs();
+function boot2(){if(!S.emails)S.emails=[];/* sample emails that only ever lived in this browser (never in the database) are dropped from view; nothing is saved or deleted */try{if(typeof rbase==='object')S.emails=S.emails.filter(m=>!(m&&m.demo&&rbase[m.id]===undefined))}catch(e){}ensureSales();ensureSourcing();upgradeRFQ();ensureGL();seedAliRFQs();
  ungate();render();kick();
  const ch=CLOUD.channel('erp-kv').on('postgres_changes',{event:'*',schema:'public',table:'erp_kv'},p=>{const k=(p.new&&p.new.key)||(p.old&&p.old.key);const v=p.new&&p.new.version;if(k&&(!v||v>(ver[k]||0))){remoteQ.add(k);kick()}});
  if(emailsOk)ch.on('postgres_changes',{event:'*',schema:'public',table:'erp_emails'},p=>{const id=(p.new&&p.new.id)||(p.old&&p.old.id);const v=p.new&&p.new.version;if(id&&(!v||v>(rver[id]||0))){rowQ.add(id);kick()}});
