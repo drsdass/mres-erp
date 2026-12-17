@@ -954,7 +954,7 @@ function closeSide(){$('#side').classList.remove('open');$('#sideScrim').classLi
 function closeDD(){const x=$('#dd');if(x)x.remove()}
 A.bell=()=>{if($('#dd'))return closeDD();const att=attention();$('#top').insertAdjacentHTML('beforeend',`<div class="dd" id="dd" role="dialog" aria-label="Alerts"><header><span>Needs attention</span><span class="muted sm">${att.length}</span></header>${att.length?att.map(a=>`<button class="item" data-action="go" data-to="${a.to}" ${a.tab?`data-tk="${a.tab[0]}" data-tv="${a.tab[1]}"`:''} ${a.set?`data-set="${a.set[0]}" data-sv="${a.set[1]}"`:''}><span class="chip ${a.tone} plain" style="padding:0 4px">${ic('alert',14)}</span><span class="grow">${a.t}<br><span class="muted sm">${esc(a.s)}</span></span></button>`).join(''):'<div class="empty">Nothing needs your attention.</div>'}</div>`)};
 A.usermenu=()=>{if($('#dd'))return closeDD();$('#top').insertAdjacentHTML('beforeend',`<div class="dd" id="dd" style="width:290px"><header><span>${USER.name}</span><span class="muted sm">Principal partner</span></header><button class="item" data-action="export-xlsx">Export to Excel</button><button class="item" data-action="reset" style="color:var(--alert)">Reload from the original workbook</button></div>`)};
-A.reset=()=>{closeDD();modal('Reload from the original workbook','<p style="margin:0">This throws away every change made in this browser and reloads the data from the workbook you uploaded. It can’t be undone.</p>',{label:'Reload data',submit:()=>{S=seed();S.emails=seedEmails(S);save();toast('Reloaded from the workbook');location.hash='#/dashboard'}})};
+A.reset=()=>{closeDD();modal('Reload from the original workbook','<p style="margin:0">This throws away every change made in this browser and reloads the data from the workbook you uploaded. It can’t be undone.</p>',{label:'Reload data',submit:()=>{S=seed();S.emails=[];save();toast('Reloaded from the workbook');location.hash='#/dashboard'}})};
 A.palette=openPalette;
 /* inbox */
 const emText=m=>m.thread.filter(x=>x.dir==='in').map(x=>x.body).join('\n');
@@ -4798,7 +4798,7 @@ async function startWithSession(session){gate('<p class="muted" style="margin:0"
   cl.forEach(e=>{if(cr[e.id]===undefined&&!S.emails.some(x=>x.id===e.id))S.emails.push(e)});
   if('emails' in base){migrateKv=true;if(!mail.length&&Array.isArray(kvMail))S.emails=kvMail}}
  boot2()}
-function boot2(){if(!S.emails)S.emails=emailsOk?[]:seedEmails(S);ensureSales();ensureSourcing();upgradeRFQ();ensureGL();seedAliRFQs();
+function boot2(){if(!S.emails)S.emails=[];ensureSales();ensureSourcing();upgradeRFQ();ensureGL();seedAliRFQs();
  ungate();render();kick();
  const ch=CLOUD.channel('erp-kv').on('postgres_changes',{event:'*',schema:'public',table:'erp_kv'},p=>{const k=(p.new&&p.new.key)||(p.old&&p.old.key);const v=p.new&&p.new.version;if(k&&(!v||v>(ver[k]||0))){remoteQ.add(k);kick()}});
  if(emailsOk)ch.on('postgres_changes',{event:'*',schema:'public',table:'erp_emails'},p=>{const id=(p.new&&p.new.id)||(p.old&&p.old.id);const v=p.new&&p.new.version;if(id&&(!v||v>(rver[id]||0))){rowQ.add(id);kick()}});
@@ -4814,7 +4814,7 @@ function firstRun(){let local=null;try{const r=JSON.parse(localStorage.getItem(K
  if(local)$('#fr-local').onclick=async()=>{st('Uploading…');S=local;log(`Started the shared database from ${USER.name}’s browser data`);await initialPush(st)};
  $('#fr-xlsx').onchange=async e=>{const file=e.target.files[0];if(!file)return;st('Reading the workbook…');try{const X=await loadXLSX();const wb=X.read(await file.arrayBuffer(),{type:'array'});const find=re=>wb.SheetNames.find(n=>re.test(n));const sh=n=>n?X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}).filter(r=>r.some(v=>v!=null&&v!=='')):[];
   const im=find(/item\s*master/i),so=find(/sales\s*orders?/i),fr=find(/form/i);if(!im||!so)return st('That file has no ITEM MASTER LIST or SALES ORDERS tab.');
-  S=importWorkbook({items:sh(im),orders:sh(so),form:fr?sh(fr):[['h']]},file.name);S.emails=seedEmails(S);st('Uploading…');await initialPush(st)}catch(err){st('Could not read that file: '+err.message)}}}
+  S=importWorkbook({items:sh(im),orders:sh(so),form:fr?sh(fr):[['h']]},file.name);S.emails=[];st('Uploading…');await initialPush(st)}catch(err){st('Could not read that file: '+err.message)}}}
 async function initialPush(st){try{ensureSales();ensureSourcing();upgradeRFQ();ensureGL();seedAliRFQs();base={};ver={};rbase={};rver={};{const {error}=await CLOUD.from('erp_emails').select('id').limit(1);emailsOk=!error}for(const k of kvKeys())await pushKey(k);await syncRows();cacheWrite();boot2()}catch(e){st('Upload failed: '+e.message)}}
 
 async function cloudBoot(){
@@ -9125,6 +9125,13 @@ function qvRefs(m){const txt=[m.subject||'',...(m.thread||[]).map(x=>(x.body||''
  const R=qvRefs(m);if(!R.length)return r;const anchor=$('#view .em-acts')||$('#view form[data-form="reply"]');if(!anchor)return r;
  anchor.insertAdjacentHTML('beforebegin',`<div id="qv-refs" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px">${R.map(x=>`<button type="button" class="qv-ref" data-k="${x.k}" data-id="${qvEsc(x.id)}" style="text-align:left;border:1px solid var(--line,#e5e7eb);border-left:4px solid ${x.k==='po'?'#7c3aed':x.k==='inv'?'#0ea5e9':'#f59e0b'};border-radius:8px;padding:6px 10px;background:var(--panel,#fff);cursor:pointer"><b class="sm">${qvEsc(x.label)}</b><div class="sm muted" style="white-space:pre-line;line-height:1.45">${qvEsc(x.info)}</div></button>`).join('')}</div>`);
  $$('#qv-refs .qv-ref').forEach(b=>b.onclick=()=>qvOpen(b.dataset.k,b.dataset.id))}catch(e){}return r}}
+
+</script>
+<script>/* demopurge.js */
+/* demopurge.js: the sample emails the ERP made up when it was first set up (EM-1001 "Phone call: GE 2.x pumps…",
+   EM-1004 "POs 1026 and 1027: SO numbers?" and the rest, all marked demo) are removed for good. Real email is untouched. */
+{const _b2Dp=boot2;boot2=function(){const r=_b2Dp.apply(this,arguments);try{const n=(S.emails||[]).filter(m=>m&&m.demo).length;
+ if(n){S.emails=S.emails.filter(m=>!(m&&m.demo));log(`Removed ${n} sample emails left over from setup`);save();render()}}catch(e){}return r}}
 
 </script>
 <script>/* secure.js */
