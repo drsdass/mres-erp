@@ -9127,13 +9127,6 @@ function qvRefs(m){const txt=[m.subject||'',...(m.thread||[]).map(x=>(x.body||''
  $$('#qv-refs .qv-ref').forEach(b=>b.onclick=()=>qvOpen(b.dataset.k,b.dataset.id))}catch(e){}return r}}
 
 </script>
-<script>/* demopurge.js */
-/* demopurge.js: the sample emails the ERP made up when it was first set up (EM-1001 "Phone call: GE 2.x pumps…",
-   EM-1004 "POs 1026 and 1027: SO numbers?" and the rest, all marked demo) are removed for good. Real email is untouched. */
-{const _b2Dp=boot2;boot2=function(){const r=_b2Dp.apply(this,arguments);try{const n=(S.emails||[]).filter(m=>m&&m.demo).length;
- if(n){S.emails=S.emails.filter(m=>!(m&&m.demo));log(`Removed ${n} sample emails left over from setup`);save();render()}}catch(e){}return r}}
-
-</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
