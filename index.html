@@ -8085,14 +8085,14 @@ if(VIEWS.bankcheck){const _vBcQb=VIEWS.bankcheck;VIEWS.bankcheck=function(){cons
 /* scrollkeep.js: when the ERP refreshes the screen (new mail, a teammate's change, the 45-second sync), every scrolled
    list and reading pane keeps its position instead of jumping back to the top. Text you've selected is not disturbed:
    while a selection is active inside the page, background refreshes wait until it's cleared. */
-function skList(){const v=document.getElementById('view');if(!v)return [];return [document.scrollingElement||document.documentElement,...v.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+4&&e.scrollTop>0||e.scrollLeft>0)}
+function skList(){const v=document.getElementById('view');if(!v)return [];return [v,...v.querySelectorAll('*')].filter(e=>(e.scrollHeight>e.clientHeight+4||e.scrollWidth>e.clientWidth+4)&&(e.scrollTop>0||e.scrollLeft>0))}
 function skKey(e){if(e===document.scrollingElement||e===document.documentElement)return 'doc';if(e.id)return '#'+e.id;
  const p=[];let n=e;while(n&&n.id!=='view'&&p.length<12){const par=n.parentElement;if(!par)break;p.unshift([...par.children].indexOf(n)+':'+n.tagName+'.'+String(n.className||'').split(' ')[0]);n=par}return p.join('>')}
 function skFind(k){if(k==='doc')return document.scrollingElement||document.documentElement;if(k[0]==='#')return document.getElementById(k.slice(1));
  let n=document.getElementById('view');for(const s of k.split('>')){const i=+s.split(':')[0];n=n&&n.children[i];if(!n)return null}return n}
 {const _rSk=render;render=function(){let keep=[];const h=location.hash;try{keep=skList().map(e=>[skKey(e),e.scrollTop,e.scrollLeft])}catch(e){}
  const r=_rSk.apply(this,arguments);
- try{if(location.hash===h&&keep.length){const put=()=>keep.forEach(([k,t,l])=>{const e=skFind(k);if(e){e.scrollTop=t;e.scrollLeft=l}});put();requestAnimationFrame(put)}}catch(e){}return r}}
+ try{if(location.hash===h&&keep.length){const put=()=>keep.forEach(([k,t,l])=>{if(k==='doc')return;const e=skFind(k);if(e&&e.scrollTop===0&&e.scrollLeft===0){e.scrollTop=t;e.scrollLeft=l}});put()}}catch(e){}return r}}
 /* don't refresh under someone who is selecting text to copy */
 if(typeof scheduleRender==='function'){const _srSk=scheduleRender;scheduleRender=function(){try{const s=window.getSelection();if(s&&!s.isCollapsed&&String(s).trim()&&document.getElementById('view')?.contains(s.anchorNode)){clearTimeout(window.__skT);window.__skT=setTimeout(()=>scheduleRender(),1500);return}}catch(e){}return _srSk.apply(this,arguments)}}
 
