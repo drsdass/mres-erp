@@ -9127,6 +9127,16 @@ function qvRefs(m){const txt=[m.subject||'',...(m.thread||[]).map(x=>(x.body||''
  $$('#qv-refs .qv-ref').forEach(b=>b.onclick=()=>qvOpen(b.dataset.k,b.dataset.id))}catch(e){}return r}}
 
 </script>
+<script>/* vendlane.js */
+/* vendlane.js: emails from a supplier we already buy from by PO (a Purchasing vendor, e.g. Harrington, Stockton, Hi-Tech)
+   stay in the People lane as their own conversations, like any customer email, instead of being merged into one
+   Suppliers card per company. The Suppliers lane is left for sourcing: Alibaba and suppliers we only get quotes from. */
+function vlIsVendor(s){if(!s)return false;const V=S.vendors||[];if(s.vendor&&byId(V,s.vendor))return true;
+ const k=x=>letters(String(x||'').replace(/\b(co|ltd|inc|llc|limited|corp|company|industrial|industries|plastics)\b/gi,''));const n=k(s.name);
+ return n.length>=5&&V.some(v=>{const vn=k(v.name);return vn.length>=5&&(vn.includes(n)||n.includes(vn))})}
+if(typeof rsIsSupMail==='function'){const _rsVl=rsIsSupMail;rsIsSupMail=function(m){const r=_rsVl.apply(this,arguments);if(!r)return r;try{if(vlIsVendor(emSupplier(m)))return false}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
