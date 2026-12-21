@@ -8082,22 +8082,19 @@ if(VIEWS.bankcheck){const _vBcQb=VIEWS.bankcheck;VIEWS.bankcheck=function(){cons
 
 </script>
 <script>/* scrollkeep.js */
-/* scrollkeep.js: the page stays where you are when the ERP refreshes itself.
-   Saves (new emails arriving, a teammate's change, the auto-save) redraw the page; the main view kept its place but
-   the inbox list and the email you're reading (their own scroll areas) jumped back to the top. Now every scrolled
-   area on the page keeps its position across a redraw, as long as you're still on the same screen. */
-function skKey(el,root){const p=[];let e=el;while(e&&e!==root&&p.length<8){const par=e.parentElement;if(!par)break;const cls=(e.className&&typeof e.className==='string'?e.className.trim().split(/\s+/)[0]:'');const sib=[...par.children].filter(x=>x.tagName===e.tagName&&(x.className&&typeof x.className==='string'?x.className.trim().split(/\s+/)[0]:'')===cls);p.unshift(e.tagName+(cls?'.'+cls:'')+(e.id?'#'+e.id:'')+':'+sib.indexOf(e));e=par}return p.join('>')}
-function skSnap(){const v=$('#view');if(!v)return null;const out={hash:location.hash,win:window.scrollY,view:v.scrollTop,els:[]};v.querySelectorAll('*').forEach(el=>{if(el.scrollTop>0&&el.scrollHeight>el.clientHeight+2)out.els.push({k:skKey(el,v),t:el.scrollTop})});return out}
-function skRestore(s){if(!s||s.hash!==location.hash)return;const v=$('#view');if(!v)return;if(s.els.length){const map={};v.querySelectorAll('*').forEach(el=>{if(el.scrollHeight>el.clientHeight+2){const k=skKey(el,v);if(!(k in map))map[k]=el}});s.els.forEach(x=>{const el=map[x.k];if(el&&Math.abs(el.scrollTop-x.t)>1)el.scrollTop=x.t})}if(s.view&&Math.abs(v.scrollTop-s.view)>1)v.scrollTop=s.view;if(s.win&&Math.abs(window.scrollY-s.win)>1)window.scrollTo(0,s.win)}
-let skUser=0;['wheel','touchmove','keydown','pointerdown'].forEach(ev=>window.addEventListener(ev,()=>{skUser=Date.now()},{passive:true,capture:true}));
-const _renderSk=render;render=function(){const s=skSnap();const t0=Date.now();const r=_renderSk.apply(this,arguments);try{skRestore(s);requestAnimationFrame(()=>{if(skUser<t0)skRestore(s)})}catch(e){}return r};
-/* background redraws wait while you're typing in a box, choosing from a list or have a menu open
-   (so a save or a teammate's change can't wipe what you're doing); they catch up the moment you're done */
-let skPend=false,skHash=location.hash;
-function skBusy(){const a=document.activeElement;const v=document.getElementById('view');if(document.getElementById('dd'))return true;if(a&&v&&v.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&!/^(checkbox|radio|button|submit|range)$/i.test(a.type||''))return true;return false}
-const _renderDefer=render;render=function(keep){const user=Date.now()-skUser<1500;if(keep===true&&!user&&location.hash===skHash&&skBusy()){skPend=true;return}skPend=false;skHash=location.hash;return _renderDefer.apply(this,arguments)};
-function skCatchUp(){if(skPend&&!skBusy()){skPend=false;render(true)}}
-document.addEventListener('focusout',()=>setTimeout(skCatchUp,120),true);document.addEventListener('click',()=>setTimeout(skCatchUp,200),true);setInterval(skCatchUp,4000);
+/* scrollkeep.js: when the ERP refreshes the screen (new mail, a teammate's change, the 45-second sync), every scrolled
+   list and reading pane keeps its position instead of jumping back to the top. Text you've selected is not disturbed:
+   while a selection is active inside the page, background refreshes wait until it's cleared. */
+function skList(){const v=document.getElementById('view');if(!v)return [];return [document.scrollingElement||document.documentElement,...v.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+4&&e.scrollTop>0||e.scrollLeft>0)}
+function skKey(e){if(e===document.scrollingElement||e===document.documentElement)return 'doc';if(e.id)return '#'+e.id;
+ const p=[];let n=e;while(n&&n.id!=='view'&&p.length<12){const par=n.parentElement;if(!par)break;p.unshift([...par.children].indexOf(n)+':'+n.tagName+'.'+String(n.className||'').split(' ')[0]);n=par}return p.join('>')}
+function skFind(k){if(k==='doc')return document.scrollingElement||document.documentElement;if(k[0]==='#')return document.getElementById(k.slice(1));
+ let n=document.getElementById('view');for(const s of k.split('>')){const i=+s.split(':')[0];n=n&&n.children[i];if(!n)return null}return n}
+{const _rSk=render;render=function(){let keep=[];const h=location.hash;try{keep=skList().map(e=>[skKey(e),e.scrollTop,e.scrollLeft])}catch(e){}
+ const r=_rSk.apply(this,arguments);
+ try{if(location.hash===h&&keep.length){const put=()=>keep.forEach(([k,t,l])=>{const e=skFind(k);if(e){e.scrollTop=t;e.scrollLeft=l}});put();requestAnimationFrame(put)}}catch(e){}return r}}
+/* don't refresh under someone who is selecting text to copy */
+if(typeof scheduleRender==='function'){const _srSk=scheduleRender;scheduleRender=function(){try{const s=window.getSelection();if(s&&!s.isCollapsed&&String(s).trim()&&document.getElementById('view')?.contains(s.anchorNode)){clearTimeout(window.__skT);window.__skT=setTimeout(()=>scheduleRender(),1500);return}}catch(e){}return _srSk.apply(this,arguments)}}
 
 </script>
 <script>/* bankdedupe.js */
