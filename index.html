@@ -480,7 +480,7 @@ function importWorkbook(raw,fileName){
   if(!isComp&&i.price==null)i.flags.push('No sell price')});
  const noCost=items.filter(i=>i.flags.includes('No cost'));if(noCost.length)add('warn','Items',`${noCost.length} parts have no cost, so build costs and margins are incomplete`,noCost.map(i=>i.sku).join(', '));
  const noV=items.filter(i=>i.flags.includes('No vendor'));if(noV.length)add('warn','Items',`${noV.length} parts have no vendor`,noV.map(i=>i.sku).join(', '));
- const dup=[];items.forEach(a=>items.forEach(b=>{const A=a.sku.toUpperCase().replace(/\s/g,''),B=b.sku.toUpperCase().replace(/\s/g,'');if(a!==b&&A.length>B.length&&B.length>=4&&A.endsWith(B)){dup.push(`${a.sku} / ${b.sku}`);if(!a.flags.includes('Possible duplicate of '+b.sku))a.flags.push('Possible duplicate of '+b.sku)}}));
+ const dup=[];items.forEach(a=>items.forEach(b=>{const A=a.sku.toUpperCase().replace(/\s/g,''),B=b.sku.toUpperCase().replace(/\s/g,'');if(a!==b&&A.length>B.length&&B.length>=4&&A.endsWith(B)&&![...(a.aka||[]),...(a.aliases||[]),...(a.alias||[])].map(String).includes(b.sku)){dup.push(`${a.sku} / ${b.sku}`);if(!a.flags.includes('Possible duplicate of '+b.sku))a.flags.push('Possible duplicate of '+b.sku)}}));
  if(dup.length)add('info','Items',`${dup.length} pairs of SKUs look like the same part under two numbers (with and without the M prefix)`,dup.join(', '));
  if(items.every(i=>!i.onhand))add('warn','Inventory','Current QOH is blank for every part, so on-hand stock starts at zero. Do a stock count to load real quantities.','');
  /* ---- form responses: pricing requests ---- */
@@ -8100,7 +8100,7 @@ if(typeof scheduleRender==='function'){const _srSk=scheduleRender;scheduleRender
 (()=>{let lastUser=0,lastScroll=0,lastBg=0,pend=null;const U=()=>{lastUser=Date.now()};['click','keydown','submit','input','hashchange','popstate'].forEach(e=>window.addEventListener(e,U,true));
  ['wheel','touchmove','scroll'].forEach(e=>window.addEventListener(e,()=>{lastScroll=Date.now()},{capture:true,passive:true}));window.__rlog=[];
  const _rCalm=render;render=function(){const now=Date.now();const user=now-lastUser<1500;
-  try{window.__rlog.push({t:new Date(now).toISOString().slice(11,19),user,from:String(new Error().stack||'').split('\n').slice(2,5).map(x=>x.trim().replace(/https?:\/\/[^)]*\//,'')).join(' < ')});if(window.__rlog.length>40)window.__rlog.shift()}catch(e){}
+  try{window.__rlog.push({t:new Date(now).toISOString().slice(11,19),user,from:String(new Error().stack||'').split('\n').slice(2,14).filter(x=>!/at render \(/.test(x)).slice(0,5).map(x=>x.trim().replace(/https?:\/\/[^)]*\//,'')).join(' < ')});if(window.__rlog.length>40)window.__rlog.shift()}catch(e){}
   if(!user&&(now-lastBg<8000||now-lastScroll<3000)){if(!pend)pend=setTimeout(()=>{pend=null;render()},Math.max(8000-(now-lastBg),3000-(now-lastScroll),500));return}
   if(!user)lastBg=now;if(pend){clearTimeout(pend);pend=null}return _rCalm.apply(this,arguments)}})();
 
@@ -8724,7 +8724,7 @@ const _partSr=M.part;M.part=sku=>{_partSr(sku);const it=item(sku);const t=docume
 function dpPrune(){let n=0;(S.items||[]).forEach(it=>{if(!Array.isArray(it.flags)||!it.flags.length)return;const aka=new Set([...(it.aka||[]),...(it.aliases||[]),...(it.alias||[])].map(String));
  const keep=it.flags.filter(f=>{const m=String(f).match(/^Possible duplicate of (.+)$/);if(!m)return true;const x=m[1].trim();const other=(S.items||[]).find(i=>i.sku===x);return !!other&&other!==it&&!aka.has(x)});
  if(keep.length!==it.flags.length){n+=it.flags.length-keep.length;it.flags=keep}});return n}
-const _renderDp=render;render=function(){try{if(dpPrune())setTimeout(()=>{try{save()}catch(e){}},0)}catch(e){}return _renderDp.apply(this,arguments)};
+let dpLast=0;const _renderDp=render;render=function(){try{if(Date.now()-dpLast>120000&&dpPrune()){dpLast=Date.now();setTimeout(()=>{try{save()}catch(e){}},0)}}catch(e){}return _renderDp.apply(this,arguments)};
 /* every part has the lists the pages expect, even ones made by older paths (vendor order confirmations) */
 function itNorm(){(S.items||[]).forEach(i=>{if(!i)return;if(!Array.isArray(i.flags))i.flags=[];if(!Array.isArray(i.usedIn))i.usedIn=[];if(!Array.isArray(i.src))i.src=[];if(i.id==null)i.id=i.sku;if(i.cat==null)i.cat='Uncategorized';if(i.onhand==null)i.onhand=0;if(i.alloc==null)i.alloc=0});(S.orders||[]).forEach(o=>{if(o&&!Array.isArray(o.lines))o.lines=[]})}
 const _renderNorm=render;render=function(){try{itNorm()}catch(e){}return _renderNorm.apply(this,arguments)};
