@@ -9137,6 +9137,17 @@ function vlIsVendor(s){if(!s)return false;const V=S.vendors||[];if(s.vendor&&byI
 if(typeof rsIsSupMail==='function'){const _rsVl=rsIsSupMail;rsIsSupMail=function(m){const r=_rsVl.apply(this,arguments);if(!r)return r;try{if(vlIsVendor(emSupplier(m)))return false}catch(e){}return r}}
 
 </script>
+<script>/* postatus.js */
+/* postatus.js: the Edit PO window gets a Status choice, so a PO recorded as Sent that hasn't actually gone out yet can be
+   set back to Draft (and marked Sent once it's emailed). Only offered while nothing has been received on it. */
+if(typeof M.poEdit==='function'){const _peSt=M.poEdit;M.poEdit=function(id){const r=_peSt.apply(this,arguments);try{const p=byId(S.pos,id);const f=$('#mform');
+ if(!p||!f||!['Draft','Sent'].includes(p.status)||(p.lines||[]).some(l=>(+l.received||0)>0))return r;
+ const box=document.createElement('div');box.className='fg';box.style.marginBottom='10px';
+ box.innerHTML=fld('Status',`<select name="pe_status">${opt('Draft','Draft: not sent to the vendor yet',p.status==='Draft')}${opt('Sent','Sent: the vendor has it',p.status==='Sent')}</select>`);
+ f.insertBefore(box,f.firstChild);
+ f.addEventListener('submit',()=>{const v=f.querySelector('[name=pe_status]').value;if(v&&v!==p.status){const was=p.status;setTimeout(()=>{if($('#mform'))return;p.status=v;if(v==='Sent'&&!p.sentOn)p.sentOn=TODAY;if(v==='Draft')delete p.sentOn;log(`${p.id} status changed`,[{f:'Status',from:was,to:v}]);save();if(typeof rerender==='function')rerender()},0)}},true)}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
