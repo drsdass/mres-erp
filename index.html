@@ -8095,6 +8095,14 @@ function skFind(k){if(k==='doc')return document.scrollingElement||document.docum
  try{if(location.hash===h&&keep.length){const put=()=>keep.forEach(([k,t,l])=>{if(k==='doc')return;const e=skFind(k);if(e&&e.scrollTop===0&&e.scrollLeft===0){e.scrollTop=t;e.scrollLeft=l}});put()}}catch(e){}return r}}
 /* don't refresh under someone who is selecting text to copy */
 if(typeof scheduleRender==='function'){const _srSk=scheduleRender;scheduleRender=function(){try{const s=window.getSelection();if(s&&!s.isCollapsed&&String(s).trim()&&document.getElementById('view')?.contains(s.anchorNode)){clearTimeout(window.__skT);window.__skT=setTimeout(()=>scheduleRender(),1500);return}}catch(e){}return _srSk.apply(this,arguments)}}
+/* calm background refreshes: a refresh that nobody asked for (no click, key or page change in the last 1.5 s) runs at most
+   once every 8 seconds, and waits while you're scrolling. Every refresh is noted in window.__rlog for troubleshooting. */
+(()=>{let lastUser=0,lastScroll=0,lastBg=0,pend=null;const U=()=>{lastUser=Date.now()};['click','keydown','submit','input','hashchange','popstate'].forEach(e=>window.addEventListener(e,U,true));
+ ['wheel','touchmove','scroll'].forEach(e=>window.addEventListener(e,()=>{lastScroll=Date.now()},{capture:true,passive:true}));window.__rlog=[];
+ const _rCalm=render;render=function(){const now=Date.now();const user=now-lastUser<1500;
+  try{window.__rlog.push({t:new Date(now).toISOString().slice(11,19),user,from:String(new Error().stack||'').split('\n').slice(2,5).map(x=>x.trim().replace(/https?:\/\/[^)]*\//,'')).join(' < ')});if(window.__rlog.length>40)window.__rlog.shift()}catch(e){}
+  if(!user&&(now-lastBg<8000||now-lastScroll<3000)){if(!pend)pend=setTimeout(()=>{pend=null;render()},Math.max(8000-(now-lastBg),3000-(now-lastScroll),500));return}
+  if(!user)lastBg=now;if(pend){clearTimeout(pend);pend=null}return _rCalm.apply(this,arguments)}})();
 
 </script>
 <script>/* bankdedupe.js */
