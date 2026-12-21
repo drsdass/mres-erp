@@ -9047,7 +9047,7 @@ function qvPO(p){const v=vend(p.vendor);const L=p.lines||[];const ord=sum(L,l=>+
  return {title:`${qvEsc(p.id)} · ${qvEsc(v.name)}`,sub:`${chip(p.status)}${p.qb?` <span class="chip plain">QB ${qvEsc(p.qb)}</span>`:''}${p.vendorRef?` <span class="chip plain">Vendor # ${qvEsc(p.vendorRef)}</span>`:''}`,
   body:`<div style="display:flex;gap:10px;flex-wrap:wrap">${qvKpi('Ordered',num(ord),qvD(p.date))}${qvKpi('Received',num(rec),p.received?'last '+qvD(p.received):'',rec?'#16a34a':'')}${qvKpi('Still waiting',num(wait),p.exp?(late?'was due ':'due ')+qvD(p.exp):'no date',wait?(late?'#dc2626':'#b45309'):'')}${qvKpi('Total',$m(tot),p.shipping?'incl. '+$m(p.shipping)+' shipping':'')}</div>
    ${qvSec('Lines',lines)}${qvSec('Receipts',rc)}${qvSec('Bills',bl)}${qvSec('Sales orders waiting on these parts',so)}${qvSec('Emails',qvMailList(qvEmails([p.id,p.vendorRef,p.qb&&('PO '+p.qb)].filter(Boolean))))}${String(p.note||'').trim()?qvSec('Note',`<p class="sm">${qvEsc(p.note)}</p>`):''}`,
-  acts:`${['Sent','Partially received'].includes(p.status)?btn('Receive','po-receive',{id:p.id},'primary'):''}${btn('Edit','po-edit',{id:p.id})}`}}
+  acts:`${btn('Email PO to vendor','po-email',{id:p.id},'primary')}${btn('Download PDF','po-pdf',{id:p.id})}${['Sent','Partially received'].includes(p.status)?btn('Receive','po-receive',{id:p.id}):''}${btn('Edit','po-edit',{id:p.id})}`}}
 
 /* ---------- sales order ---------- */
 function qvOrder(o){const c=acct(o.acct)||{};const L=o.lines||[];const ord=sum(L,l=>+l.qty||0),sh=sum(L,l=>+l.shipped||0);
