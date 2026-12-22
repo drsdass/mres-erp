@@ -4744,7 +4744,11 @@ async function pushRow(e,depth=0){const j=J(e),meta={updated_by:USER.name,update
 async function syncRows(){if(!emailsOk)return;
  if(rowQ.size&&!modalOpen()){const ids=[...rowQ];rowQ.clear();const rows=await fetchMail(ids);const got=new Set(rows.map(r=>r.id));rows.forEach(r=>{if(r.version>(rver[r.id]||0)){applyRow(r);pendingRender=true}});ids.forEach(id=>{if(!got.has(id)&&rbase[id]!==undefined){dropRow(id);pendingRender=true}})}
  for(const e of [...(S.emails||[])])if(J(e)!==rbase[e.id])await pushRow(e);
- for(const id of Object.keys(rbase))if(!(S.emails||[]).some(e=>e.id===id)){const {error}=await CLOUD.from('erp_emails').delete().eq('id',id);if(error)throw error;delete rbase[id];delete rver[id]}
+ {const have=new Set((S.emails||[]).map(e=>e&&e.id)),gone=Object.keys(rbase).filter(id=>!have.has(id));
+  /* safety: a save never deletes more than 3 conversations at once. Losing many at once means this browser's copy is
+     incomplete (a slow or failed load), so the missing ones are reloaded from the database instead of deleted. */
+  if(gone.length>3){console.warn('ERP: refusing to delete '+gone.length+' emails; reloading them');try{const rows=await fetchMail(gone);rows.forEach(r=>applyRow(r));gone.filter(id=>!rows.some(r=>r.id===id)).forEach(id=>{delete rbase[id];delete rver[id]});pendingRender=true}catch(e){}}
+  else for(const id of gone){const {error}=await CLOUD.from('erp_emails').delete().eq('id',id);if(error)throw error;delete rbase[id];delete rver[id]}}
  if(migrateKv){await CLOUD.from('erp_kv').delete().eq('key','emails');delete base.emails;delete ver.emails;migrateKv=false}}
 async function syncOnce(){
  if(remoteQ.size&&!modalOpen()){const keys=[...remoteQ];remoteQ.clear();const rows=await fetchRows(keys);let ch=false;rows.forEach(r=>{if(r.version>(ver[r.key]||0)){applyRemote(r);ch=true}});if(ch)pendingRender=true}
