@@ -9279,6 +9279,41 @@ if(typeof qvOpen==='function'){const _qvRp=qvOpen;qvOpen=function(kind,id){const
  $$('#view #is-box tr').forEach(tr=>{if(tr.querySelector('[data-action="im-reprice"]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim().replace(/^#/,''));const x=i&&imPriceDiff(i);if(!x)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm primary" data-action="im-reprice" data-id="${esc(i.id)}">Use order's price (${$m(x.amt)})</button>`)})}catch(e){}return r}}
 
 </script>
+<script>/* invfix.js */
+/* invfix.js: (1) "Restore (un-void)" puts back a voided invoice exactly as it was (amount, payments). (2) "Edit quantities"
+   changes the quantity, price or freight on an invoice (e.g. 4 pumps → 3), keeps the order's invoiced counts right, marks
+   it revised and logs it. Owners only. Send the corrected invoice afterwards. */
+A['inv-unvoid']=d=>{if(typeof isOwner==='function'&&!isOwner())return;const i=byId(S.invoices,d.id);if(!i||!i.voided)return;const v=i.voided;
+ if(!confirm(`Restore invoice ${i.id}?\n\nIt goes back to ${$m(v.amount)}${v.paid?`, with the ${$m(v.paid)} paid on it`:''}, and counts again in what ${aname(i.acct)} owes and in sales.`))return;
+ i.amount=v.amount;i.paid=v.paid||0;if(v.pays)i.pays=v.pays;delete i.voided;const o=byId(S.orders,i.ref);ifRecount(o);const msg=`Restored invoice ${i.id} (${$m(i.amount)}), it had been voided by mistake`;if(o)(o.log=o.log||[]).push({t:new Date().toISOString(),user:USER.name,text:msg});log(msg);save();rerender();try{qvClose()}catch(e){}toast(msg)};
+A['inv-edit']=d=>{if(typeof isOwner==='function'&&!isOwner())return;const i=byId(S.invoices,d.id);if(!i||i.voided)return;let L=[];try{L=imLines(i)}catch(e){}
+ if(!L.length)return toast('This invoice has no line detail to edit.',true);
+ modal(`Edit invoice ${i.id}`,`<p class="sm muted" style="margin-top:0">Change the quantity, unit price or freight. The order's invoiced counts update with it, and the invoice is marked revised. Send the corrected invoice afterwards.</p>
+  <table class="tbl" style="width:100%"><thead><tr><th>Part</th><th class="n">Qty</th><th class="n">Unit price</th></tr></thead><tbody>${L.map((l,k)=>`<tr><td><b>${esc(l.sku)}</b></td><td class="n"><input class="input" name="q${k}" type="number" min="0" step="1" value="${l.q}" style="width:90px"></td><td class="n"><input class="input" name="p${k}" type="number" min="0" step="0.01" value="${(+l.price).toFixed(2)}" style="width:110px"></td></tr>`).join('')}</tbody></table>
+  ${fld('Freight',`<input class="input" name="fr" type="number" min="0" step="0.01" value="${(+i.freight||0).toFixed(2)}">`)}
+  <div class="sm" style="margin-top:8px">New total: <b id="ie-tot"></b> <span class="muted">(was ${$m(i.amount)})</span></div>`,
+  {foot:`${btn('Cancel','close-modal','','ghost')}${btn('Save invoice','ie-go',{id:i.id},'primary')}`});
+ const f=$('#modal-root');const tot=()=>{const t=L.reduce((a,l,k)=>a+(+f.querySelector(`[name=q${k}]`).value||0)*(+f.querySelector(`[name=p${k}]`).value||0),0)+(+f.querySelector('[name=fr]').value||0);$('#ie-tot').textContent=$m(t);return t};f.querySelectorAll('input').forEach(x=>x.oninput=tot);tot()};
+A['ie-go']=d=>{const i=byId(S.invoices,d.id);if(!i)return;let L=[];try{L=imLines(i)}catch(e){}const f=$('#modal-root');const o=byId(S.orders,i.ref);
+ const nl=L.map((l,k)=>({sku:l.sku,qty:Math.max(0,Math.round(+f.querySelector(`[name=q${k}]`).value||0)),price:+(+f.querySelector(`[name=p${k}]`).value||0).toFixed(2)})).filter(l=>l.qty>0);
+ const fr=+(+f.querySelector('[name=fr]').value||0).toFixed(2);const amt=Math.round((nl.reduce((a,l)=>a+l.qty*l.price,0)+fr)*100)/100;
+ if(amt<(+i.paid||0)-0.004&&!confirm(`The new total ${$m(amt)} is less than what's already been paid on it (${$m(i.paid)}). Save anyway?`))return;
+ const ch=[];L.forEach(l=>{const n=nl.find(x=>x.sku===l.sku)||{qty:0,price:l.price};if(n.qty!==l.q)ch.push(`${l.sku} qty ${l.q} → ${n.qty}`);if(Math.abs(n.price-l.price)>0.004)ch.push(`${l.sku} price ${$m(l.price)} → ${$m(n.price)}`);
+  const ol=o&&o.lines.find(x=>x.sku===l.sku);if(ol&&ol.invoiced!=null)ol.invoiced=Math.max(0,(+ol.invoiced||0)+(n.qty-l.q))});
+ if(Math.abs(fr-(+i.freight||0))>0.004)ch.push(`freight ${$m(+i.freight||0)} → ${$m(fr)}`);if(!ch.length){closeModal();return toast('No changes')}
+ const was=i.amount;i.lines=nl;i.freight=fr;i.amount=amt;i.revised=TODAY;delete i.payLink;ifRecount(o);
+ const msg=`Edited invoice ${i.id}: ${ch.join(', ')}; total ${$m(was)} → ${$m(amt)}`;if(o)(o.log=o.log||[]).push({t:new Date().toISOString(),user:USER.name,text:msg});log(msg);save();closeModal();rerender();try{qvClose()}catch(e){}toast(msg+'. Send the corrected invoice.')};
+/* the order's invoiced counts = what its live invoices add up to */
+function ifRecount(o){if(!o)return;const live=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided);o.lines.forEach(l=>{if(l.invoiced==null&&!live.length)return;let n=0;live.forEach(i=>{let L=[];try{L=imLines(i)}catch(e){}L.filter(x=>x.sku===l.sku).forEach(x=>n+=x.q)});l.invoiced=Math.min(+l.qty||0,n)})}
+/* buttons: invoice quick view and the order's "Invoices on this order" box */
+if(typeof qvOpen==='function'){const _qvIf=qvOpen;qvOpen=function(kind,id){const r=_qvIf.apply(this,arguments);try{if(kind!=='inv'||(typeof isOwner==='function'&&!isOwner()))return r;const i=byId(S.invoices,id);const f=document.querySelector('#qv footer');if(!i||!f)return r;
+ f.insertAdjacentHTML('afterbegin',i.voided?`<button type="button" class="btn primary" data-action="inv-unvoid" data-id="${esc(i.id)}">Restore (un-void)</button>`:`<button type="button" class="btn" data-action="inv-edit" data-id="${esc(i.id)}">Edit quantities</button>`)}catch(e){}return r}}
+{const _rIf=render;render=function(){const r=_rIf.apply(this,arguments);try{if(typeof isOwner==='function'&&!isOwner())return r;const o=parse().r==='sales'&&byId(S.orders,parse().id);if(!o)return r;
+ const box=$('#view #is-box tbody');if(!box)return r;
+ (S.invoices||[]).filter(i=>i.ref===o.id&&i.voided).forEach(i=>{if(box.querySelector(`[data-void-row="${i.id}"]`))return;box.insertAdjacentHTML('beforeend',`<tr data-void-row="${esc(i.id)}" class="muted"><td><s>${esc(i.id)}</s> <span class="chip plain">void</span></td><td>${fds(i.issued)}</td><td class="n"><s>${$m(i.voided.amount)}</s></td><td class="sm">Voided ${fds(i.voided.on)}</td><td></td><td class="n"><button type="button" class="btn sm" data-action="inv-unvoid" data-id="${esc(i.id)}">Restore (un-void)</button></td></tr>`)});
+ $$('#view #is-box tbody tr:not([data-void-row])').forEach(tr=>{if(tr.querySelector('[data-action="inv-edit"]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim());if(!i||i.voided)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm" data-action="inv-edit" data-id="${esc(i.id)}">Edit quantities</button>`)})}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
