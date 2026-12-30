@@ -2161,7 +2161,7 @@ async function packingSlipPDF(o,mode){const {jsPDF}=await loadPDF();const doc=ne
  T('PACKING SLIP',W-M,52,{b:1,s:20,c:navy,a:'right'});T(o.so?'SO '+o.so:o.id,W-M,70,{b:1,s:11,c:teal,a:'right'});T(`Ship date: ${longDate(sl.date)}`,W-M,86,{s:9,c:grey,a:'right'});
  doc.setDrawColor(...line);doc.setLineWidth(1);doc.line(M,104,W-M,104);
  let y=126;T('SHIP TO',M,y,{b:1,s:8,c:teal});T('ORDER',330,y,{b:1,s:8,c:teal});y+=16;
- const to=[c.name||aname(o.acct)||'Customer',...String(o.shipTo||'').split(/\n|,\s*(?=\S)/).map(s=>s.trim()).filter(Boolean).slice(0,4),c.contact||'',c.phone||''].filter(Boolean);
+ const _st=String(o.shipTo||''),_stL=(_st.includes('\n')?_st.split('\n'):_st.split(/,\s*(?=\S)/)).map(s=>s.trim()).filter(Boolean).slice(0,6),_attn=/^(attn|attention)\b/i.test(_stL[0]||'');const to=(_attn?_stL:[c.name||aname(o.acct)||'Customer',..._stL,c.contact||'',c.phone||'']).filter(Boolean);
  const s0=sl.ship||{},pk=o.pack||{};
  const right=[['Customer PO',o.cpo||'–'],...(o.endPo?[['End customer PO',o.endPo]]:[]),['Order date',o.date?longDate(o.date):'–'],['Ship method',s0.carrier||o.shipMethod||'–'],['Tracking #',s0.tracking||o.tracking||'–'],['Boxes',String(s0.boxes||pk.boxes||'–')],...((s0.weight||pk.weight)?[['Weight',`${s0.weight||pk.weight} lb`]]:[])];
  to.forEach((t,i)=>T(t,M,y+i*14,{b:i===0,s:i===0?11:9.5}));right.forEach(([k,v],i)=>{T(k,330,y+i*14,{s:9,c:grey});T(v,430,y+i*14,{s:9.5,b:k==='Tracking #'&&v!=='–'})});
