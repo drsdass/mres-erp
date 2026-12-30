@@ -9184,6 +9184,47 @@ if(typeof qvOpen==='function'){const _qvIs=qvOpen;qvOpen=function(kind,id){const
  if(kind==='order'){el.querySelectorAll('aside table tr').forEach(tr=>{const b=tr.querySelector('td b');const i=b&&byId(S.invoices,b.textContent.trim());if(!i||i.voided||i.ref!==id||tr.querySelector('[data-invslip]'))return;tr.insertAdjacentHTML('beforeend',`<td><button type="button" class="link sm" data-invslip="${esc(i.id)}">Slip</button></td>`)})}}catch(e){}return r}}
 
 </script>
+<script>/* askclaude.js */
+/* askclaude.js: "Ask Claude" on every email. Claude reads the thread, the PDFs attached to it (POs, quotes), and what the
+   ERP knows about the orders, POs and invoices it mentions, and drafts a reply. You review and edit it, then it goes into
+   the normal Reply all window; nothing is sent without you. Uses the erp-help function (draft mode). */
+function acFacts(m){const out=[];let refs=[];try{refs=qvRefs(m)}catch(e){}
+ const c=m.acct&&acct(m.acct);if(c)out.push(`Customer account: ${c.name}${c.email?' · main email '+c.email:''}${c.apEmail?' · invoices to '+c.apEmail:''}${(c.ccEmails||[]).length?' · always copy '+c.ccEmails.join(', '):''}${c.contact?' · main contact '+c.contact:''}`);
+ refs.forEach(r=>{try{
+  if(r.k==='order'){const o=byId(S.orders,r.id);if(!o)return;const inv=(S.invoices||[]).filter(i=>i.ref===o.id);const sh=(S.shipments||[]).filter(x=>x.order===o.id);
+   out.push(`Sales order ${oLabel(o)} for ${aname(o.acct)} · customer PO ${o.cpo||'–'}${o.endPo?' · end customer PO '+o.endPo:''} · status ${o.status} · ordered ${o.date||'?'}${o.expected?' · expected '+o.expected:''}${o.shipTo?' · ship to '+String(o.shipTo).replace(/\n/g,', '):''}
+  Lines: ${o.lines.map(l=>`${l.qty} × ${l.sku} (${(item(l.sku)||{}).desc||''}) @ $${(+l.price||0).toFixed(2)}, shipped ${l.shipped||0}`).join('; ')}
+  Shipments: ${sh.length?sh.map(x=>`${x.date} ${x.qty} × ${x.sku}${x.carrier?' '+x.carrier:''}${x.tracking?' tracking '+x.tracking:''}`).join('; '):'none recorded'}
+  Invoices: ${inv.length?inv.map(i=>`${i.id} $${(+i.amount||0).toFixed(2)} dated ${i.issued||'?'}${i.voided?' VOID (do not mention as owed)':bkBal(i)<0.005?' PAID':' open, $'+bkBal(i).toFixed(2)+' due '+(i.due||'?')}${i.sentOn?' · emailed '+String(i.sentOn).slice(0,10):''}`).join('; '):'none'}${typeof moIssues==='function'&&moIssues(o).length?'\n  Below our minimum order: '+moIssues(o).map(x=>x.k==='pm'?`${x.qty} × ${x.sku} (pumps/motors minimum 5)`:`drop ship $${x.total} (minimum $750)`).join('; '):''}`)}
+  if(r.k==='po'){const p=byId(S.pos,r.id);if(!p)return;out.push(`Our purchase order ${p.id} to ${vend(p.vendor).name} · status ${p.status}${p.exp?' · expected '+p.exp:''} · lines ${p.lines.map(l=>`${l.qty} × ${l.sku} @ $${(+l.cost||0).toFixed(2)}, received ${l.received||0}`).join('; ')}`)}
+  if(r.k==='inv'){const i=byId(S.invoices,r.id);if(!i)return;out.push(`Invoice ${i.id} for ${aname(i.acct)} $${(+i.amount||0).toFixed(2)} dated ${i.issued} · ${i.voided?'VOID':bkBal(i)<0.005?'paid':'open, due '+i.due}`)}}catch(e){}});
+ return out.join('\n\n')}
+async function acPdfText(m){const out=[];const atts=(m.thread||[]).flatMap(x=>(x.att||[]).map(a=>({...a,t:x.t}))).filter(a=>a.path&&/\.pdf$/i.test(a.name||a.path)).slice(-3);
+ for(const a of atts){try{const {data,error}=await CLOUD.storage.from('erp-mail').createSignedUrl(a.path,120);if(error)continue;const blob=await (await fetch(data.signedUrl)).blob();const pages=await qbPdfPages(blob);
+  const txt=pages.slice(0,2).map(p=>p.map(r=>r.t).join('\n')).join('\n').replace(/\n{2,}/g,'\n').slice(0,4000);if(txt.trim())out.push(`ATTACHED PDF "${a.name}":\n${txt}`)}catch(e){}}
+ return out.join('\n\n')}
+function acThread(m){return (m.thread||[]).slice(-8).map(x=>`[${String(x.t||'').slice(0,16).replace('T',' ')}] ${x.dir==='out'?'US (Mass Renewable)':(x.by||m.fromName||m.from)}:\n${String(x.body||'').replace(/Disclaimer[\s\S]*$/i,'').replace(/This email has been scanned[\s\S]*$/i,'').slice(0,3000)}`).join('\n\n---\n\n')}
+A['ac-open']=d=>{const m=byId(S.emails,d.id);if(!m)return;
+ modal('Ask Claude to draft a reply',`<p class="muted sm" style="margin-top:0">Claude reads this conversation, any PDFs attached to it and what the ERP knows about the orders, POs and invoices it mentions, then drafts a reply for you to review. Nothing is sent.</p>
+  <label class="sm"><b>Anything specific the reply should do?</b> <span class="muted">(optional)</span></label>
+  <textarea class="input" id="ac-ask" style="width:100%;min-height:60px" placeholder="e.g. Ask her to change the quantity to 5, diplomatically"></textarea>
+  <div id="ac-out" style="margin-top:12px"></div>`,{wide:true,foot:`${btn('Close','close-modal','','ghost')}${btn('Draft reply','ac-go',{id:m.id},'primary')}`})};
+A['ac-go']=async d=>{const m=byId(S.emails,d.id);const out=$('#ac-out');if(!m||!out)return;if(typeof CLOUD==='undefined'||!CLOUD)return toast('Works on the live ERP.',true);
+ out.innerHTML='<p class="sm muted">Reading the email and the ERP…</p>';const ask=($('#ac-ask')||{}).value||'';
+ try{const pdf=await acPdfText(m);out.innerHTML='<p class="sm muted">Claude is writing the draft…</p>';
+  const {data,error}=await CLOUD.functions.invoke('erp-help',{body:{mode:'draft',thread:acThread(m)+(pdf?'\n\n'+pdf:''),context:acFacts(m),ask}});
+  if(error||!data||data.error)throw new Error(data&&data.error==='no-key'?'Claude is not set up (ANTHROPIC_API_KEY missing in Supabase secrets)':(data&&data.error)||error.message);
+  out.innerHTML=`<label class="sm"><b>Draft</b> <span class="muted">(edit freely)</span></label><textarea class="input" id="ac-draft" style="width:100%;min-height:260px;font:inherit">${esc(data.draft||'')}</textarea>
+   ${data.notes?`<div class="panel" style="padding:8px 12px;margin-top:8px;border-left:4px solid #f59e0b"><b class="sm">Check before sending</b><div class="sm" style="white-space:pre-line">${esc(data.notes)}</div></div>`:''}
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">${btn('Try again','ac-go',{id:m.id})}${btn('Copy','ac-copy',{})}${btn(ic('mail',14)+' Use in Reply all','ac-use',{id:m.id},'primary')}</div>`}
+ catch(e){out.innerHTML=`<p class="sm" style="color:#dc2626">Couldn't draft: ${esc(e.message||String(e))}</p>`}};
+A['ac-copy']=()=>{const t=($('#ac-draft')||{}).value||'';try{navigator.clipboard.writeText(t);toast('Copied')}catch(e){}};
+A['ac-use']=d=>{const t=($('#ac-draft')||{}).value||'';closeModal();A['em-reply']({id:d.id,all:'1'});setTimeout(()=>{try{CP.body=t;cpRender()}catch(e){}},50)};
+{const _rAc=render;render=function(){const r=_rAc.apply(this,arguments);try{if(parse().r!=='inbox')return r;const {id}=parse();const m=id&&byId(S.emails,id);if(!m||$('#view [data-action="ac-open"]'))return r;
+ const bar=$('#view .em-acts');const b=`<button type="button" class="btn" data-action="ac-open" data-id="${esc(m.id)}" style="border-color:#d97757;color:#b4532a">✦ Ask Claude</button>`;
+ if(bar)bar.insertAdjacentHTML('beforeend',' '+b);else{const f=$('#view form[data-form="reply"]');if(f)f.insertAdjacentHTML('beforebegin',`<div style="margin:6px 0">${b}</div>`)}}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
