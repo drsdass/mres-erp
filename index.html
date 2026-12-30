@@ -1730,7 +1730,7 @@ async function quotePDF(q){const {jsPDF}=await loadPDF();const doc=new jsPDF({un
  T(`Date: ${longDate(date)}`,W-M,86,{s:9,c:grey,a:'right'});T(`Valid until: ${longDate(valid)}`,W-M,99,{s:9,c:grey,a:'right'});
  doc.setDrawColor(...line);doc.setLineWidth(1);doc.line(M,114,W-M,114);
  let y=136;T('PREPARED FOR',M,y,{b:1,s:8,c:teal});T('DETAILS',330,y,{b:1,s:8,c:teal});y+=16;
- const left=[c.name||'Customer',c.contact||'',q.email||c.email||'',q.shipTo?'Ship to: '+String(q.shipTo).replace(/\s*\n\s*/g,', '):''].filter(Boolean);
+ const left=[c.name||'Customer',c.contact||'',q.email||c.email||'',...(q.shipTo?['Ship to:',...String(q.shipTo).split(/\n|,\s*(?=\S)/).map(x=>x.trim()).filter(Boolean).reduce((a,x)=>{if(/^[A-Z]{2}\s*\d{5}/.test(x)&&a.length)a[a.length-1]+=', '+x;else a.push(x);return a},[]).slice(0,6).map(x=>'   '+x)]:[])].filter(Boolean);
  const right=[['Customer PO',q.cpo||'–'],['Lead time',q.lead||'Confirmed on order'],['Payment terms',c.terms||'Net 30'],['Prepared by',signName(q.by||USER.name)]];
  left.forEach((t,i)=>T(t,M,y+i*14,{b:i===0,s:i===0?11:9.5}));right.forEach(([k,v],i)=>{T(k,330,y+i*14,{s:9,c:grey});T(v,420,y+i*14,{s:9.5})});
  y+=Math.max(left.length,right.length)*14+18;
@@ -5739,7 +5739,7 @@ async function flDoc(kind,o){const {jsPDF}=await loadPDF();const doc=new jsPDF({
  return doc}
 function flInvSpec(i){const o=byId(S.orders,i.ref)||{lines:[]};const c=acct(i.acct)||{};const lines=o.lines.filter(l=>(l.shipped||0)>0).map(l=>({sku:l.sku,qty:l.shipped,price:l.price}));const L=lines.length?lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price}));
  const bal=i.amount-(i.paid||0);
- return{title:'INVOICE',no:'Invoice '+i.id,meta:[`Date: ${longDate(i.issued)}`,`Due: ${longDate(i.due)}`],leftH:'BILL TO',left:[c.name||'Customer',c.contact||'',c.email||'',o.shipTo?'Ship to: '+String(o.shipTo).replace(/\s*\n\s*/g,', '):''].filter(Boolean),
+ return{title:'INVOICE',no:'Invoice '+i.id,meta:[`Date: ${longDate(i.issued)}`,`Due: ${longDate(i.due)}`],leftH:'BILL TO',left:[c.name||'Customer',c.contact||'',c.email||'',...(o.shipTo?['Ship to:',...String(o.shipTo).split(/\n|,\s*(?=\S)/).map(x=>x.trim()).filter(Boolean).reduce((a,x)=>{if(/^[A-Z]{2}\s*\d{5}/.test(x)&&a.length)a[a.length-1]+=', '+x;else a.push(x);return a},[]).slice(0,6).map(x=>'   '+x)]:[])].filter(Boolean),
   right:[['Customer PO',o.cpo||'–'],['End customer PO',o.endPo||'–'],['Our SO #',o.so||'–'],['Terms',c.terms||`Net ${Math.max(0,Math.round((pd(i.due)-pd(i.issued))/864e5))}`]],priceH:'UNIT PRICE',lines:L,
   extra:[...(o.freight?[['Freight',+o.freight]]:[])],total:i.amount,totalH:i.paid?'BALANCE DUE':'TOTAL DUE',...(i.paid?{total:bal}:{}),
   termsH:'PAYMENT',terms:[`Please pay by ${longDate(i.due)} and reference invoice ${i.id}${o.cpo?' and '+flPo(o.cpo):''}.`,`Make checks payable to ${CO.name} LLC, ${FL_ADDR.join(', ')}. For ACH or wire details, email ${CO.email}.`,...(i.paid?[`Received so far: ${usd(i.paid)} of ${usd(i.amount)}.`]:[]),'Thank you for your business.']}}
