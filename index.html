@@ -9157,6 +9157,30 @@ if(typeof M.poEdit==='function'){const _peSt=M.poEdit;M.poEdit=function(id){cons
  f.addEventListener('submit',()=>{const v=f.querySelector('[name=pe_status]').value;if(v&&v!==p.status){const was=p.status;setTimeout(()=>{if($('#mform'))return;p.status=v;if(v==='Sent'&&!p.sentOn)p.sentOn=TODAY;if(v==='Draft')delete p.sentOn;log(`${p.id} status changed`,[{f:'Status',from:was,to:v}]);save();if(typeof rerender==='function')rerender()},0)}},true)}catch(e){}return r}}
 
 </script>
+<script>/* invslip.js */
+/* invslip.js: packing slips that match an invoice. An order shipped in parts (1 in October, 4 in December) gets a slip
+   per invoice: the parts and quantities on that invoice, dated with the invoice's ship date. A fully shipped order
+   with no shipment records no longer prints "today" and the whole order as if it were going out now. */
+if(typeof slipLines==='function'){const _slInv=slipLines;slipLines=function(o,mode){
+ if(typeof mode==='string'&&mode.startsWith('inv:')){const i=byId(S.invoices,mode.slice(4));if(i){let L=[];if(Array.isArray(i.lines)&&i.lines.length)L=i.lines.map(l=>({sku:l.sku,q:+l.qty||0}));
+  else{let left=Math.max(0,(+i.amount||0)-(+i.freight||0));o.lines.forEach(l=>{const pr=+l.price||0;if(!pr||left<pr*0.99)return;const q=Math.min(+l.qty||0,Math.floor((left+0.01)/pr));if(q>0){L.push({sku:l.sku,q});left-=q*pr}})}
+  const lines=L.filter(x=>x.sku&&x.q).map(x=>{const ol=o.lines.find(l=>l.sku===x.sku)||{};return {sku:x.sku,ordered:ol.qty||x.q,qty:x.q,back:0}});
+  const sh=(S.shipments||[]).filter(s=>s.order===o.id&&s.date===i.issued)[0]||null;
+  return {mode:'ship',date:i.issued||TODAY,ship:sh||{tracking:'–',carrier:o.shipMethod||'–'},lines}}}
+ const sh=(S.shipments||[]).filter(s=>s.order===o.id);
+ if(!sh.length&&mode!=='pack'&&o.lines.length&&o.lines.every(l=>(+l.shipped||0)>=(+l.qty||0))&&(+o.lines[0].qty||0)>0){
+  const d=(o.dates&&(o.dates.Shipped||o.dates.Delivered))||o.shippedOn||TODAY;
+  return {mode:'ship',date:d,ship:{tracking:'–',carrier:o.shipMethod||'–'},lines:o.lines.map(l=>({sku:l.sku,ordered:l.qty,qty:+l.shipped||0,back:0}))}}
+ return _slInv.apply(this,arguments)}}
+/* buttons: invoice quick view, and each invoice in the order quick view and the "Invoices on this order" box */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-invslip]');if(!b)return;e.preventDefault();e.stopPropagation();const i=byId(S.invoices,b.dataset.invslip);if(!i)return;A['slip-save']({id:i.ref,mode:'inv:'+i.id})},true);
+{const _rIs=render;render=function(){const r=_rIs.apply(this,arguments);try{
+ $$('#view #is-box tr, #view .inv-strip tr, #view [data-inv-row]').forEach(tr=>{if(tr.querySelector('[data-invslip]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim().replace(/^#/,''));if(!i||i.voided)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm" data-invslip="${esc(i.id)}">Packing slip</button>`)})}catch(e){}return r}}
+if(typeof qvOpen==='function'){const _qvIs=qvOpen;qvOpen=function(kind,id){const r=_qvIs.apply(this,arguments);try{const el=document.getElementById('qv');if(!el)return r;
+ if(kind==='inv'){const i=byId(S.invoices,id);const f=el.querySelector('footer');if(i&&!i.voided&&f)f.insertAdjacentHTML('afterbegin',`<button type="button" class="btn" data-invslip="${esc(i.id)}">Packing slip for this invoice</button>`)}
+ if(kind==='order'){el.querySelectorAll('aside table tr').forEach(tr=>{const b=tr.querySelector('td b');const i=b&&byId(S.invoices,b.textContent.trim());if(!i||i.voided||i.ref!==id||tr.querySelector('[data-invslip]'))return;tr.insertAdjacentHTML('beforeend',`<td><button type="button" class="link sm" data-invslip="${esc(i.id)}">Slip</button></td>`)})}}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
