@@ -5315,11 +5315,11 @@ function lkParts(q){const toks=lkNorm(q).split(/[\s,]+/).filter(t=>t.length>=2&&
  const sc=skus.map(sku=>{const t=lkNorm(lkItemTxt(sku)),tc=lkComp(t);return{sku,s:toks.filter(k=>t.includes(k)||(k.length>=4&&tc.includes(lkComp(k)))).length}}).filter(x=>x.s>0);
  const top=Math.max(0,...sc.map(x=>x.s));return sc.filter(x=>x.s===top).map(x=>x.sku)}
 /* ---- one order, in plain English ---- */
-function lkOrderState(o){const l=o.lines[0]||{qty:0,shipped:0};const inv=o.invoice?byId(S.invoices||[],o.invoice):null;const pend=sum(o.lines,x=>rem(x)),qty=sum(o.lines,x=>x.qty),del=sum(o.lines,x=>x.shipped||0);
- const late=isOpen(o)&&pend>0&&o.expected&&dd(o.expected)<0;const paid=inv&&invStatus(inv)==='Paid';
+function lkOrderState(o){const l=o.lines[0]||{qty:0,shipped:0};const _live=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided).sort((a,b)=>String(b.issued||'').localeCompare(String(a.issued||''))||String(b.id).localeCompare(String(a.id)));const _unpaid=_live.find(i=>invStatus(i)!=='Paid');const inv=_unpaid||_live[0]||(o.invoice?byId(S.invoices||[],o.invoice):null);const pend=sum(o.lines,x=>rem(x)),qty=sum(o.lines,x=>x.qty),del=sum(o.lines,x=>x.shipped||0);
+ const late=isOpen(o)&&pend>0&&o.expected&&dd(o.expected)<0;const paid=_live.length?!_unpaid:(inv&&!inv.voided&&invStatus(inv)==='Paid');
  const skus=o.lines.map(x=>x.sku);const sup=(S.pos||[]).filter(p=>p.order===o.id||String(p.forOrders||'').includes(o.so||'@@')).concat((S.pos||[]).filter(p=>p.order!==o.id&&poOpen(p)&&p.lines.some(x=>skus.includes(x.sku)))).filter((p,i,a)=>a.indexOf(p)===i);
  const mine=sup.filter(p=>p.order===o.id||String(p.forOrders||'').includes(o.so||'@@'));
- const steps=[['Ordered',true,o.date?fds(o.date):''],['Parts on order',mine.length>0||del>0||sup.length>0,mine[0]?mine[0].id:sup[0]?`${sup[0].id} (${num(sum(sup,p=>sum(p.lines.filter(x=>skus.includes(x.sku)),x=>x.qty-(x.received||0))))} coming)`:''],['Delivered',pend===0&&qty>0,del?`${num(del)} of ${num(qty)}`:''],['Invoiced',!!o.invoice,o.invoice?'#'+o.invoice:''],['Paid',!!paid,paid&&inv.paidOn?fds(inv.paidOn):'']];
+ const steps=[['Ordered',true,o.date?fds(o.date):''],['Parts on order',mine.length>0||del>0||sup.length>0,mine[0]?mine[0].id:sup[0]?`${sup[0].id} (${num(sum(sup,p=>sum(p.lines.filter(x=>skus.includes(x.sku)),x=>x.qty-(x.received||0))))} coming)`:''],['Delivered',pend===0&&qty>0,del?`${num(del)} of ${num(qty)}`:''],['Invoiced',!!(_live.length||o.invoice),_live.length?_live.slice().reverse().map(i=>'#'+i.id).join(', '):(o.invoice?'#'+o.invoice:'')],['Paid',!!paid,paid&&inv.paidOn?fds(inv.paidOn):'']];
  return{l,inv,pend,qty,del,late,paid,sup,mine,steps}}
 function lkSentence(o,st){const lines=o.lines.map(x=>`${num(x.qty)} × ${lkName(x.sku)}${x.sku&&!lkSame(x.sku)?` (${x.sku})`:''}${x.price?` at ${unitCost(x.price)} each`:''}`).join(' and ');
  return `${aname(o.acct)} ordered ${lines}${oRev(o)?`, ${$f(oRev(o))} in total`:''}${o.shipTo?`, delivering to ${o.shipTo}`:''}.`}
