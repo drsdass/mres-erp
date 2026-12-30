@@ -9265,6 +9265,18 @@ if(typeof qvOpen==='function'){const _qvIm=qvOpen;qvOpen=function(kind,id){const
  if(i&&!i.voided&&f&&imTargets(i).length)f.insertAdjacentHTML('afterbegin',`<button type="button" class="btn" data-action="im-open" data-id="${esc(i.id)}">Move to another order</button>`)}catch(e){}return r}}
 {const _rIm=render;render=function(){const r=_rIm.apply(this,arguments);try{if(typeof isOwner==='function'&&!isOwner())return r;
  $$('#view #is-box tr').forEach(tr=>{if(tr.querySelector('[data-action="im-open"]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim().replace(/^#/,''));if(!i||i.voided||!imTargets(i).length)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm" data-action="im-open" data-id="${esc(i.id)}">Move to another order</button>`)})}catch(e){}return r}}
+/* "Use the order's price": an invoice whose line prices differ from its order's (after a move, or a price change on the
+   order) can be re-priced to the order in one click. Amount = parts at the order's prices + freight. */
+function imPriceDiff(i){const o=byId(S.orders,i.ref);if(!o||i.voided||!Array.isArray(i.lines)||!i.lines.length)return null;let ch=false;const nl=i.lines.map(l=>{const ol=o.lines.find(x=>x.sku===l.sku);const p=ol?+ol.price||0:+l.price||0;if(Math.abs(p-(+l.price||0))>0.004)ch=true;return {...l,price:p}});
+ if(!ch)return null;const amt=Math.round((nl.reduce((t,l)=>t+(+l.qty||0)*l.price,0)+(+i.freight||0))*100)/100;return {nl,amt}}
+A['im-reprice']=d=>{if(typeof isOwner==='function'&&!isOwner())return;const i=byId(S.invoices,d.id);const x=i&&imPriceDiff(i);if(!x)return toast('Already at the order\'s price.');
+ if((i.pays||[]).length&&!confirm('This invoice already has a payment recorded. Re-price it anyway?'))return;
+ if(!confirm(`Re-price invoice ${i.id} to the order's price?\n\n${i.lines.map((l,k)=>`${l.qty} × ${l.sku}: $${(+l.price).toFixed(2)} → $${x.nl[k].price.toFixed(2)}`).join('\n')}\n\nTotal: ${$m(i.amount)} → ${$m(x.amt)}`))return;
+ const was=i.amount;i.lines=x.nl;i.amount=x.amt;i.revised=TODAY;delete i.payLink;const o=byId(S.orders,i.ref);const msg=`Re-priced invoice ${i.id} to ${oLabel(o)}'s price: ${$m(was)} → ${$m(i.amount)}`;(o.log=o.log||[]).push({t:new Date().toISOString(),user:USER.name,text:msg});log(msg);save();rerender();try{qvClose()}catch(e){}toast(msg+'. Send the corrected invoice to the customer.')};
+if(typeof qvOpen==='function'){const _qvRp=qvOpen;qvOpen=function(kind,id){const r=_qvRp.apply(this,arguments);try{if(kind!=='inv'||(typeof isOwner==='function'&&!isOwner()))return r;const i=byId(S.invoices,id);const f=document.querySelector('#qv footer');
+ if(i&&f&&imPriceDiff(i))f.insertAdjacentHTML('afterbegin',`<button type="button" class="btn primary" data-action="im-reprice" data-id="${esc(i.id)}">Use the order's price (${$m(imPriceDiff(i).amt)})</button>`)}catch(e){}return r}}
+{const _rRp=render;render=function(){const r=_rRp.apply(this,arguments);try{if(typeof isOwner==='function'&&!isOwner())return r;
+ $$('#view #is-box tr').forEach(tr=>{if(tr.querySelector('[data-action="im-reprice"]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim().replace(/^#/,''));const x=i&&imPriceDiff(i);if(!x)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm primary" data-action="im-reprice" data-id="${esc(i.id)}">Use order's price (${$m(x.amt)})</button>`)})}catch(e){}return r}}
 
 </script>
 <script>/* secure.js */
