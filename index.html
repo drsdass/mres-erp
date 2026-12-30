@@ -9072,7 +9072,7 @@ function qvOrder(o){const c=acct(o.acct)||{};const L=o.lines||[];const ord=sum(L
   body:`<div style="display:flex;gap:10px;flex-wrap:wrap">${qvKpi('Ordered',num(ord),qvD(o.date))}${qvKpi('Shipped',num(sh),SH[0]?'last '+qvD(SH[0].date):'',sh?'#16a34a':'')}${qvKpi('Still to ship',num(ord-sh),o.expected?'expected '+qvD(o.expected):'',ord-sh?'#b45309':'')}${qvKpi('Invoiced',$m(billed),owed>0.005?$m(owed)+' unpaid':(billed?'all paid':''),owed>0.005?'#b45309':'')}</div>
    ${dates?`<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">${dates}</div>`:''}
    ${qvSec('Lines',lines)}${qvSec('Shipments and tracking',shp)}${qvSec('Invoices',inv)}${qvSec('Emails',qvMailList(qvEmails([o.cpo,o.so,o.endPo].filter(Boolean))))}${String(o.notes||'').trim()?qvSec('Notes',`<p class="sm">${qvEsc(o.notes)}</p>`):''}`,
-  acts:`${next?btn(next[0],next[1],{id:o.id},'primary'):''}<a class="btn" href="${oHref(o)}" data-qv-full>Open full order</a>`}}
+  acts:`${next?btn(next[0],next[1],{id:o.id},'primary'):''}${sh>0?btn('Packing slip (PDF)','slip-save',{id:o.id}):''}<a class="btn" href="${oHref(o)}" data-qv-full>Open full order</a>`}}
 
 /* ---------- invoice ---------- */
 function qvInv(i){const o=byId(S.orders,i.ref);let L=[];try{L=iiLines(i)}catch(e){}const P=i.pays||[];
