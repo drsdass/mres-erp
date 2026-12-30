@@ -9225,6 +9225,48 @@ A['ac-use']=d=>{const t=($('#ac-draft')||{}).value||'';closeModal();A['em-reply'
  if(bar)bar.insertAdjacentHTML('beforeend',' '+b);else{const f=$('#view form[data-form="reply"]');if(f)f.insertAdjacentHTML('beforebegin',`<div style="margin:6px 0">${b}</div>`)}}catch(e){}return r}}
 
 </script>
+<script>/* invmove.js */
+/* invmove.js: "Move to another order" for an invoice billed against the wrong customer PO (e.g. invoice 1065 on
+   Elemental PO 1020 that belongs to PO 1024). It moves the invoice, its shipped and invoiced quantities and any shipment
+   records to the right order of the same customer, optionally re-prices it at that order's price, and logs it all.
+   Then send the corrected invoice from the order (it keeps its number). */
+function imLines(i){if(Array.isArray(i.lines)&&i.lines.length)return i.lines.map(l=>({sku:l.sku,q:+l.qty||0,price:+l.price||0}));
+ const o=byId(S.orders,i.ref);if(!o)return [];let left=Math.max(0,(+i.amount||0)-(+i.freight||0));const out=[];
+ o.lines.forEach(l=>{const pr=+l.price||0;if(!pr||left<pr*0.99)return;const q=Math.min(+l.qty||0,Math.floor((left+0.01)/pr));if(q>0){out.push({sku:l.sku,q,price:pr});left-=q*pr}});return out}
+function imTargets(i){const src=byId(S.orders,i.ref);const L=imLines(i);if(!src||!L.length)return [];
+ return (S.orders||[]).filter(o=>o.id!==src.id&&o.acct===src.acct&&!/cancel/i.test(o.status||'')&&L.every(x=>{const ol=o.lines.find(l=>l.sku===x.sku);return ol&&((+ol.qty||0)-(+ol.shipped||0))>=x.q}))}
+A['im-open']=d=>{if(typeof isOwner==='function'&&!isOwner())return toast('Only owners can move an invoice.',true);const i=byId(S.invoices,d.id);if(!i||i.voided)return;const src=byId(S.orders,i.ref);const L=imLines(i);const T=imTargets(i);
+ if(!src||!L.length)return toast('This invoice has no parts the ERP can move.',true);
+ if(!T.length)return toast(`No other ${aname(src.acct)} order has room for ${L.map(x=>x.q+' × '+x.sku).join(', ')}.`,true);
+ modal(`Move invoice ${i.id} to another order`,`<p style="margin-top:0">Invoice <b>${esc(i.id)}</b> (${L.map(x=>`${num(x.q)} × ${esc(x.sku)}`).join(', ')}, ${$m(i.amount)}) is on <b>${esc(oLabel(src))} · PO ${esc(src.cpo||'')}</b>. Move it, and the shipped quantities, to:</p>
+  ${fld('Order',`<select name="to" id="im-to">${T.map(o=>opt(o.id,`${oLabel(o)} · PO ${o.cpo||'–'} · ${o.lines.filter(l=>L.some(x=>x.sku===l.sku)).map(l=>`${num((+l.qty||0)-(+l.shipped||0))} of ${num(l.qty)} left @ ${$m(l.price)}`).join(', ')}`)).join('')}</select>`)}
+  <label class="check-inline" style="display:block;margin:10px 0"><input type="checkbox" name="reprice" id="im-rp"> Bill at the new order's price <span class="muted sm" id="im-rpn"></span></label>
+  <p class="sm muted">${esc(oLabel(src))} goes back to showing these as still to ship; the new order shows them shipped and invoiced. The invoice keeps number ${esc(i.id)}; send the corrected one to the customer afterwards.</p>`,
+  {foot:`${btn('Cancel','close-modal','','ghost')}${btn('Move invoice','im-go',{id:i.id},'primary')}`});
+ const upd=()=>{const o=byId(S.orders,$('#im-to').value);const n=L.reduce((t,x)=>t+x.q*(+(o.lines.find(l=>l.sku===x.sku)||{}).price||0),0)+(+i.freight||0);$('#im-rpn').textContent=`(${$m(i.amount)} → ${$m(n)})`};$('#im-to').onchange=upd;upd()};
+A['im-go']=d=>{const i=byId(S.invoices,d.id);const to=byId(S.orders,($('#im-to')||{}).value);const src=i&&byId(S.orders,i.ref);if(!i||!to||!src)return;const rp=($('#im-rp')||{}).checked;const L=imLines(i);
+ const sh=(S.shipments||[]).filter(s=>s.order===src.id);
+ L.forEach(x=>{const sl=src.lines.find(l=>l.sku===x.sku),tl=to.lines.find(l=>l.sku===x.sku);if(!sl||!tl)return;
+  sl.shipped=Math.max(0,(+sl.shipped||0)-x.q);if(sl.invoiced!=null)sl.invoiced=Math.max(0,(+sl.invoiced||0)-x.q);
+  tl.shipped=(+tl.shipped||0)+x.q;tl.invoiced=(+tl.invoiced||0)+x.q;
+  let left=x.q;sh.filter(s=>s.sku===x.sku&&(!i.issued||s.date===i.issued)).reverse().forEach(s=>{if(left<=0)return;if(s.qty<=left){s.order=to.id;left-=s.qty}else{s.qty-=left;S.shipments.push({...s,order:to.id,qty:left});left=0}});
+  if(left>0)S.shipments.push({order:to.id,sku:x.sku,qty:left,date:i.issued||TODAY,by:USER.name,note:`moved with invoice ${i.id}`})});
+ const was=i.amount;if(rp){const nl=L.map(x=>({sku:x.sku,qty:x.q,price:+(to.lines.find(l=>l.sku===x.sku)||{}).price||x.price}));i.lines=nl;i.amount=Math.round((nl.reduce((t,l)=>t+l.qty*l.price,0)+(+i.freight||0))*100)/100}
+ else if(!Array.isArray(i.lines)||!i.lines.length)i.lines=L.map(x=>({sku:x.sku,qty:x.q,price:x.price}));
+ i.ref=to.id;i.revised=TODAY;delete i.payLink;
+ const st=o=>{const all=o.lines.every(l=>(+l.shipped||0)>=(+l.qty||0)),some=o.lines.some(l=>(+l.shipped||0)>0);return all?o.status:(some?'Partially shipped':o.status)};
+ src.status=src.lines.every(l=>(+l.shipped||0)>=(+l.qty||0))?src.status:(src.lines.some(l=>(+l.shipped||0)>0)?'Partially shipped':'Waiting on parts');
+ to.status=to.lines.every(l=>(+l.shipped||0)>=(+l.qty||0))?'Shipped':'Partially shipped';
+ if(src.invoice===i.id){const prev=(S.invoices||[]).filter(v=>v.ref===src.id&&!v.voided).sort((a,b)=>String(b.issued).localeCompare(String(a.issued)))[0];src.invoice=prev?prev.id:null}to.invoice=i.id;
+ const msg=`Moved invoice ${i.id} from ${oLabel(src)} (PO ${src.cpo||'–'}) to ${oLabel(to)} (PO ${to.cpo||'–'})${rp&&was!==i.amount?`, re-priced ${$m(was)} → ${$m(i.amount)}`:''}`;
+ [src,to].forEach(o=>(o.log=o.log||[]).push({t:new Date().toISOString(),user:USER.name,text:msg}));log(msg);save();closeModal();rerender();toast(msg+'. Send the corrected invoice to the customer.')};
+/* the button: invoice quick view and next to each invoice in the order quick view */
+if(typeof qvOpen==='function'){const _qvIm=qvOpen;qvOpen=function(kind,id){const r=_qvIm.apply(this,arguments);try{if(kind!=='inv'||(typeof isOwner==='function'&&!isOwner()))return r;const i=byId(S.invoices,id);const f=document.querySelector('#qv footer');
+ if(i&&!i.voided&&f&&imTargets(i).length)f.insertAdjacentHTML('afterbegin',`<button type="button" class="btn" data-action="im-open" data-id="${esc(i.id)}">Move to another order</button>`)}catch(e){}return r}}
+{const _rIm=render;render=function(){const r=_rIm.apply(this,arguments);try{if(typeof isOwner==='function'&&!isOwner())return r;
+ $$('#view #is-box tr').forEach(tr=>{if(tr.querySelector('[data-action="im-open"]'))return;const b=tr.querySelector('b');const i=b&&byId(S.invoices,b.textContent.trim().replace(/^#/,''));if(!i||i.voided||!imTargets(i).length)return;const td=tr.lastElementChild;if(td)td.insertAdjacentHTML('beforeend',` <button type="button" class="btn sm" data-action="im-open" data-id="${esc(i.id)}">Move to another order</button>`)})}catch(e){}return r}}
+
+</script>
 <script>/* secure.js */
 /* secure.js: the books (S.gl) are owners only, in the database as well as on screen.
    Supabase only sends the 'gl' row to owners (row-level security on erp_kv).
