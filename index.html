@@ -9168,6 +9168,9 @@ if(typeof slipLines==='function'){const _slInv=slipLines;slipLines=function(o,mo
   const sh=(S.shipments||[]).filter(s=>s.order===o.id&&s.date===i.issued)[0]||null;
   return {mode:'ship',date:i.issued||TODAY,ship:sh||{tracking:'–',carrier:o.shipMethod||'–'},lines}}}
  const sh=(S.shipments||[]).filter(s=>s.order===o.id);
+ /* shipped in parts and invoiced per shipment: the order's slip is the one for its latest invoice */
+ {const live=(S.invoices||[]).filter(i=>i.ref===o.id&&!i.voided).sort((a,b)=>String(a.issued||'').localeCompare(String(b.issued||''))||String(a.id).localeCompare(String(b.id)));
+  if(!sh.length&&mode!=='pack'&&live.length>1)return slipLines(o,'inv:'+live[live.length-1].id)}
  if(!sh.length&&mode!=='pack'&&o.lines.length&&o.lines.every(l=>(+l.shipped||0)>=(+l.qty||0))&&(+o.lines[0].qty||0)>0){
   const d=(o.dates&&(o.dates.Shipped||o.dates.Delivered))||o.shippedOn||TODAY;
   return {mode:'ship',date:d,ship:{tracking:'–',carrier:o.shipMethod||'–'},lines:o.lines.map(l=>({sku:l.sku,ordered:l.qty,qty:+l.shipped||0,back:0}))}}
